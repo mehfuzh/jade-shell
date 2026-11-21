@@ -1,8 +1,20 @@
 <p align="center">
-  <img src="docs/logo.svg" alt="jade-shell" width="480">
+  <img src="docs/logo.svg" alt="jade-shell" width="470">
 </p>
 
-A one-script macOS terminal makeover: **kitty** + **Starship** + **Hack Nerd Font**, with 8 hand-tuned color themes — including the signature **Osaka Jade**.
+<p align="center">
+  A one-script macOS terminal makeover — <b>kitty</b> · <b>Starship</b> · <b>Hack Nerd Font</b><br>
+  8 hand-tuned themes, including the signature <b>Osaka Jade</b>.
+</p>
+
+<p align="center">
+  <a href="#themes">Themes</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="#requirements">Requirements</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
+
+---
 
 ![jade-shell — kitty with the osaka-jade theme](docs/screenshot.png)
 
@@ -21,16 +33,16 @@ Everything is skipped if already installed, so re-running with a different `--th
 
 ## Themes
 
-| # | Theme | Vibe |
+|   | Theme | Vibe |
 |---|-------|------|
-| 1 | `github-dark` | GitHub's dark palette |
-| 2 | `dracula` | Classic purple/pink |
-| 3 | `gruvbox-dark` | Warm retro groove |
-| 4 | `tokyo-night` | Cool neon blues |
-| 5 | `catppuccin-mocha` | Soft pastels |
-| 6 | `osaka` | Tokyo Night Osaka |
-| 7 | `jade` | Calm greens |
-| 8 | `osaka-jade` | craftzdog / Omarchy Osaka Jade ⭐ |
+| ⚫ | `github-dark` | GitHub's dark palette |
+| 🟣 | `dracula` | Classic purple/pink |
+| 🟤 | `gruvbox-dark` | Warm retro groove |
+| 🔵 | `tokyo-night` | Cool neon blues |
+| 🌸 | `catppuccin-mocha` | Soft pastels |
+| 🌃 | `osaka` | Tokyo Night Osaka |
+| 🟢 | `jade` | Calm greens |
+| ⭐ | `osaka-jade` | craftzdog / Omarchy Osaka Jade |
 
 ## Requirements
 
