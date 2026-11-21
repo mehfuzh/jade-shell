@@ -1,4 +1,6 @@
-# 🐚 jade-shell
+<p align="center">
+  <img src="docs/logo.svg" alt="jade-shell" width="480">
+</p>
 
 A one-script macOS terminal makeover: **kitty** + **Starship** + **Hack Nerd Font**, with 8 hand-tuned color themes — including the signature **Osaka Jade**.
 
