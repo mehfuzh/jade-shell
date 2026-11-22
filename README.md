@@ -20,7 +20,7 @@
 
 ## What it does
 
-Running `./my-kitty` will:
+Running `./jade-shell` will:
 
 1. Install **kitty** (via Homebrew cask) if missing
 2. Install the **Starship** prompt if missing
@@ -53,10 +53,10 @@ Everything is skipped if already installed, so re-running with a different `--th
 
 ```bash
 # Interactive theme menu
-/opt/homebrew/bin/bash ./my-kitty
+/opt/homebrew/bin/bash ./jade-shell
 
 # Or pick a theme directly
-/opt/homebrew/bin/bash ./my-kitty --theme osaka-jade
+/opt/homebrew/bin/bash ./jade-shell --theme osaka-jade
 ```
 
 Then launch kitty:
