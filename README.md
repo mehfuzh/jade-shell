@@ -16,7 +16,7 @@
 
 ---
 
-![jade-shell — kitty with the osaka-jade theme](docs/screenshot.png)
+![jade-shell — kitty with the osaka-jade theme](docs/screenshot.png?v=4)
 
 ## What it does
 
