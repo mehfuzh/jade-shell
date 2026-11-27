@@ -22,7 +22,32 @@ is_theme() {
   return 1
 }
 
-usage() { local IFS='|'; echo "Usage: ./jade-shell [--theme ${THEME_LIST[*]}]"; }
+usage() { local IFS='|'; echo "Usage: ./jade.sh [--theme ${THEME_LIST[*]}]"; }
+
+# ---------- Retro welcome screen ----------
+welcome() {
+  local green='' teal='' dim='' reset=''
+  if [[ -t 1 ]]; then
+    green=$'\033[38;2;84;158;106m'   # osaka-jade green
+    teal=$'\033[38;2;45;213;183m'    # osaka-jade teal
+    dim=$'\033[2m' reset=$'\033[0m'
+  fi
+  printf '%s\n' \
+    "" \
+    "${green}       ██╗ █████╗ ██████╗ ███████╗${reset}" \
+    "${green}       ██║██╔══██╗██╔══██╗██╔════╝${reset}" \
+    "${green}       ██║███████║██║  ██║█████╗${reset}" \
+    "${green}  ██   ██║██╔══██║██║  ██║██╔══╝${reset}" \
+    "${green}  ╚█████╔╝██║  ██║██████╔╝███████╗${reset}" \
+    "${green}   ╚════╝ ╚═╝  ╚═╝╚═════╝ ╚══════╝${reset}" \
+    "" \
+    "  ${teal}▄▄ S H E L L ▄▄${reset}${dim}  terminal makeover system  v1.0${reset}" \
+    "  ${dim}┌────────────────────────────────────────────┐${reset}" \
+    "  ${dim}│${reset} ${teal}READY.${reset} kitty · starship · hack nerd font   ${dim}│${reset}" \
+    "  ${dim}│${reset} 8 hand-tuned themes · signature OSAKA JADE ${dim}│${reset}" \
+    "  ${dim}└────────────────────────────────────────────┘${reset}" \
+    ""
+}
 
 # Arrow-key theme picker (falls back to numbers when stdin isn't a TTY)
 pick_theme() {
@@ -83,6 +108,7 @@ if [[ $# -gt 0 ]]; then
     *) usage; exit 1 ;;
   esac
 fi
+welcome
 if [[ -z "$THEME" ]]; then
   pick_theme
 fi
