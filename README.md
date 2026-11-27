@@ -52,7 +52,7 @@ Everything is skipped if already installed, so re-running with a different `--th
 ## Usage
 
 ```bash
-# Interactive theme menu
+# Interactive picker — ↑/↓ (or j/k) to move, Enter to select
 /opt/homebrew/bin/bash ./jade-shell
 
 # Or pick a theme directly

@@ -2,28 +2,89 @@
 set -euo pipefail
 
 # ---------- Theme definitions ----------
-declare -A THEMES=( [github-dark]=1 [dracula]=2 [gruvbox-dark]=3 [tokyo-night]=4 [catppuccin-mocha]=5 [osaka]=6 [jade]=7 [osaka-jade]=8 )
+THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-mocha osaka jade osaka-jade)
+declare -A THEME_DESC=(
+  [github-dark]="GitHub's dark palette"
+  [dracula]="Classic purple/pink"
+  [gruvbox-dark]="Warm retro groove"
+  [tokyo-night]="Cool neon blues"
+  [catppuccin-mocha]="Soft pastels"
+  [osaka]="Tokyo Night Osaka"
+  [jade]="Calm greens"
+  [osaka-jade]="craftzdog / Omarchy Osaka Jade"
+)
 
-usage() { echo "Usage: ./my_shell.sh [--theme github-dark|dracula|gruvbox-dark|tokyo-night|catppuccin-mocha|osaka|jade|osaka-jade]"; }
+is_theme() {
+  local t
+  for t in "${THEME_LIST[@]}"; do
+    if [[ "$t" == "$1" ]]; then return 0; fi
+  done
+  return 1
+}
+
+usage() { local IFS='|'; echo "Usage: ./jade-shell [--theme ${THEME_LIST[*]}]"; }
+
+# Arrow-key theme picker (falls back to numbers when stdin isn't a TTY)
+pick_theme() {
+  local n=${#THEME_LIST[@]} sel=0 i key rest name label
+  for ((i = 0; i < n; i++)); do
+    if [[ "${THEME_LIST[i]}" == "osaka-jade" ]]; then sel=$i; fi
+  done
+
+  if [[ ! -t 0 || ! -t 1 ]]; then
+    echo "Choose a theme:"
+    for ((i = 0; i < n; i++)); do
+      printf '  %d) %-18s %s\n' "$((i + 1))" "${THEME_LIST[i]}" "${THEME_DESC[${THEME_LIST[i]}]}"
+    done
+    read -r REPLY
+    if [[ "$REPLY" =~ ^[0-9]+$ ]] && (( REPLY >= 1 && REPLY <= n )); then
+      THEME="${THEME_LIST[REPLY - 1]}"
+      return
+    fi
+    echo "Invalid choice."; exit 1
+  fi
+
+  tput civis 2>/dev/null || true
+  trap 'tput cnorm 2>/dev/null || true' EXIT
+  echo "Choose a theme (↑/↓ or j/k to move, Enter to select, q to quit):"
+  while :; do
+    for ((i = 0; i < n; i++)); do
+      name="${THEME_LIST[i]}"
+      printf -v label '%-18s %s' "$name" "${THEME_DESC[$name]}"
+      if (( i == sel )); then
+        printf '\033[2K  \033[1;32m❯ %s\033[0m\n' "$label"
+      else
+        printf '\033[2K    %s\n' "$label"
+      fi
+    done
+    IFS= read -rsn1 key || exit 1
+    if [[ "$key" == $'\x1b' ]]; then
+      rest=""
+      IFS= read -rsn2 -t 0.05 rest || true
+      key+="$rest"
+    fi
+    case "$key" in
+      $'\x1b[A'|k) sel=$(( (sel - 1 + n) % n )) ;;
+      $'\x1b[B'|j) sel=$(( (sel + 1) % n )) ;;
+      '') break ;;
+      q|$'\x03') echo; echo "Cancelled."; exit 1 ;;
+    esac
+    printf '\033[%dA' "$n"
+  done
+  tput cnorm 2>/dev/null || true
+  trap - EXIT
+  THEME="${THEME_LIST[sel]}"
+}
 
 THEME="${THEME:-}"
 if [[ $# -gt 0 ]]; then
   case "$1" in
-    --theme) THEME="${2:-}"; [[ -z "$THEME" || -z "${THEMES[$THEME]:-}" ]] && { usage; exit 1; } ;;
+    --theme) THEME="${2:-}"; if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
     *) usage; exit 1 ;;
   esac
 fi
 if [[ -z "$THEME" ]]; then
-  echo "Choose a theme:"
-  echo "  1) github-dark   2) dracula   3) gruvbox-dark   4) tokyo-night   5) catppuccin-mocha   6) osaka   7) jade   8) osaka-jade"
-  read -r REPLY
-  case "$REPLY" in
-    1) THEME="github-dark" ;; 2) THEME="dracula" ;;
-    3) THEME="gruvbox-dark" ;; 4) THEME="tokyo-night" ;;
-    5) THEME="catppuccin-mocha" ;; 6) THEME="osaka" ;; 7) THEME="jade" ;;
-    8) THEME="osaka-jade" ;;
-    *) echo "Invalid choice."; exit 1 ;;
-  esac
+  pick_theme
 fi
 echo "==> Using theme: $THEME"
 
