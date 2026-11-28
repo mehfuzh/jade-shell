@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Apple's /bin/bash is 3.2 and can't do fractional `read -t` (breaks arrow keys).
+# Re-exec into a bash >= 4 if we landed on an old one.
+if (( BASH_VERSINFO[0] < 4 )); then
+  for _b in /opt/homebrew/bin/bash /usr/local/bin/bash; do
+    [[ -x "$_b" ]] && exec "$_b" "$0" "$@"
+  done
+  echo "jade.sh needs bash 4+ (brew install bash)" >&2
+  exit 1
+fi
+
 # ---------- Theme definitions ----------
 THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-mocha osaka jade osaka-jade)
 declare -A THEME_DESC=(
@@ -68,7 +78,7 @@ wait_apply() {
 
 # Arrow-key theme picker (falls back to numbers when stdin isn't a TTY)
 pick_theme() {
-  local n=${#THEME_LIST[@]} sel=0 i key rest name label
+  local n=${#THEME_LIST[@]} sel=0 i key rest c name label
   for ((i = 0; i < n; i++)); do
     if [[ "${THEME_LIST[i]}" == "osaka-jade" ]]; then sel=$i; fi
   done
@@ -101,15 +111,21 @@ pick_theme() {
     done
     IFS= read -rsn1 key || { tput cnorm 2>/dev/null || true; trap - EXIT; return 1; }
     if [[ "$key" == $'\x1b' ]]; then
+      # Drain the escape sequence byte by byte until its final letter,
+      # so \x1b[A / \x1bOA arrive as one key even if bytes trickle in.
       rest=""
-      IFS= read -rsn2 -t 0.05 rest || true
+      while IFS= read -rsn1 -t 0.02 c; do
+        rest+="$c"
+        [[ "$c" =~ [A-Za-z~] ]] && break
+        (( ${#rest} >= 5 )) && break
+      done
       key+="$rest"
     fi
     case "$key" in
-      $'\x1b[A'|k)
+      $'\x1b[A'|$'\x1bOA'|k)
         sel=$(( (sel - 1 + n) % n ))
         THEME="${THEME_LIST[sel]}"; apply_bg ;;
-      $'\x1b[B'|j)
+      $'\x1b[B'|$'\x1bOB'|j)
         sel=$(( (sel + 1) % n ))
         THEME="${THEME_LIST[sel]}"; apply_bg ;;
       '')
