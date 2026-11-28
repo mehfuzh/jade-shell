@@ -59,21 +59,23 @@ welcome() {
     ""
 }
 
-# Background apply: latest selection wins, output goes to the log
-APPLY_PID=""
-apply_bg() {
-  if [[ -n "$APPLY_PID" ]] && kill -0 "$APPLY_PID" 2>/dev/null; then
-    kill "$APPLY_PID" 2>/dev/null || true
-    wait "$APPLY_PID" 2>/dev/null || true
-  fi
-  ( apply_theme ) >>/tmp/jade-apply.log 2>&1 &
-  APPLY_PID=$!
-}
-wait_apply() {
-  if [[ -n "$APPLY_PID" ]]; then
-    wait "$APPLY_PID" 2>/dev/null || true
-    APPLY_PID=""
-  fi
+# Live preview via OSC color escapes written straight to the terminal.
+# Never preview through `kitty @`: without the remote-control socket it
+# falls back to tty escape control and reads /dev/tty for the reply —
+# stealing the picker's arrow keys. OSC 10/11/12 set fg/bg/cursor and
+# OSC 4 sets colors 0-15; plain writes, no subprocess, no tty racing.
+# Files are written once, on Enter, by apply_theme.
+preview_colors() {
+  theme_palette
+  local esc=$'\033' i var seq=""
+  seq+="${esc}]10;$FGC${esc}\\"
+  seq+="${esc}]11;$BGC${esc}\\"
+  seq+="${esc}]12;$CUR${esc}\\"
+  for ((i = 0; i <= 15; i++)); do
+    var="C$i"
+    seq+="${esc}]4;$i;${!var}${esc}\\"
+  done
+  printf '%s' "$seq"
 }
 
 # Arrow-key theme picker (falls back to numbers when stdin isn't a TTY)
@@ -83,21 +85,46 @@ pick_theme() {
     if [[ "${THEME_LIST[i]}" == "osaka-jade" ]]; then sel=$i; fi
   done
 
+  # When launched through a wrapper with piped stdin, take keys from the
+  # real terminal so the arrow picker still works.
+  if [[ ! -t 0 ]] && { exec </dev/tty; } 2>/dev/null; then
+    :
+  fi
+
   if [[ ! -t 0 || ! -t 1 ]]; then
     echo "Choose a theme:"
     for ((i = 0; i < n; i++)); do
       printf '  %d) %-18s %s\n' "$((i + 1))" "${THEME_LIST[i]}" "${THEME_DESC[${THEME_LIST[i]}]}"
     done
-    read -r REPLY
+      REPLY=""
+      if { exec 3</dev/tty; } 2>/dev/null; then
+        IFS= read -r REPLY <&3 || REPLY=""
+        exec 3<&- 2>/dev/null || true
+      else
+        IFS= read -r REPLY || REPLY=""
+      fi
     if [[ "$REPLY" =~ ^[0-9]+$ ]] && (( REPLY >= 1 && REPLY <= n )); then
       THEME="${THEME_LIST[REPLY - 1]}"
       return
     fi
-    echo "Invalid choice."; return 1
+    # Empty reply / EOF: keep the default selection instead of failing.
+    THEME="${THEME_LIST[sel]}"
+    echo "No choice given — using default: $THEME"
+    return
   fi
 
+  # Raw-ish mode for the WHOLE picker, not just during each read: otherwise
+  # keys pressed between reads land in canonical mode, get echoed as ^[[A
+  # and stuck in the line buffer. Restore the tty on every exit path.
+  local old_stty
+  old_stty=$(stty -g 2>/dev/null) || old_stty=""
+  stty -echo -icanon min 1 time 0 2>/dev/null || true
   tput civis 2>/dev/null || true
-  trap 'tput cnorm 2>/dev/null || true' EXIT
+  cleanup_picker() {
+    [[ -n "$old_stty" ]] && stty "$old_stty" 2>/dev/null
+    tput cnorm 2>/dev/null || true
+  }
+  trap cleanup_picker EXIT
   echo "Choose a theme (↑/↓ or j/k previews live · Enter applies & closes · q quits, keeps current):"
   while :; do
     for ((i = 0; i < n; i++)); do
@@ -109,42 +136,32 @@ pick_theme() {
         printf '\033[2K    %s\n' "$label"
       fi
     done
-    IFS= read -rsn1 key || { tput cnorm 2>/dev/null || true; trap - EXIT; return 1; }
+    IFS= read -rn1 key || { cleanup_picker; trap - EXIT; return 1; }
     if [[ "$key" == $'\x1b' ]]; then
-      # Drain the escape sequence byte by byte until its final letter,
-      # so \x1b[A / \x1bOA arrive as one key even if bytes trickle in.
-      rest=""
-      while IFS= read -rsn1 -t 0.02 c; do
-        rest+="$c"
-        [[ "$c" =~ [A-Za-z~] ]] && break
-        (( ${#rest} >= 5 )) && break
+      # Drain the rest of the escape sequence (ESC [ A or ESC O A, plus
+      # parameter bytes like 1;5A). A bare Esc times out and stays Esc.
+      while IFS= read -rn1 -t 0.05 c; do
+        key+="$c"
+        [[ "$c" == [A-Za-z~] && "$c" != [OO] ]] && break
       done
-      key+="$rest"
     fi
     case "$key" in
-      $'\x1b[A'|$'\x1bOA'|k)
+      $'\x1b[A'|$'\x1bOA'|$'\x1b[1;'*A|k)
         sel=$(( (sel - 1 + n) % n ))
-        THEME="${THEME_LIST[sel]}"; apply_bg ;;
-      $'\x1b[B'|$'\x1bOB'|j)
+        THEME="${THEME_LIST[sel]}"; preview_colors ;;
+      $'\x1b[B'|$'\x1bOB'|$'\x1b[1;'*B|j)
         sel=$(( (sel + 1) % n ))
-        THEME="${THEME_LIST[sel]}"; apply_bg ;;
-      '')
-        THEME="${THEME_LIST[sel]}"; apply_bg; wait_apply
-        tput cnorm 2>/dev/null || true
-        trap - EXIT
+        THEME="${THEME_LIST[sel]}"; preview_colors ;;
+      ''|$'\r'|$'\n')
+        cleanup_picker; trap - EXIT
         return 0 ;;
       q|$'\x03'|$'\x1b')
-        wait_apply
-        tput cnorm 2>/dev/null || true
-        trap - EXIT
+        cleanup_picker; trap - EXIT
         echo; echo "Bye — last previewed theme stays applied."
-        return 1 ;;
+        return 0 ;;
     esac
     printf '\033[%dA' "$n"
   done
-  tput cnorm 2>/dev/null || true
-  trap - EXIT
-  THEME="${THEME_LIST[sel]}"
 }
 
 THEME="${THEME:-}"
@@ -393,7 +410,11 @@ if [[ -n "$THEME" ]]; then
   # Direct --theme mode: apply once and finish
   apply_theme
 else
-  # One picker: arrows preview live, Enter confirms & closes, q keeps last preview
+  # One picker: arrows preview live (OSC colors, no tty races), Enter or q
+  # writes the config files once and closes.
   pick_theme || true
-  [[ -n "$THEME" ]] && echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
+  if [[ -n "$THEME" ]]; then
+    apply_theme >>/tmp/jade-apply.log 2>&1 || true
+    echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
+  fi
 fi
