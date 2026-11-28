@@ -52,7 +52,8 @@ Everything is skipped if already installed, so re-running with a different `--th
 ## Usage
 
 ```bash
-# Interactive picker — ↑/↓ (or j/k) to move, Enter to select
+# Interactive picker — ↑/↓ (or j/k) to move, Enter applies the theme live
+# and keeps the picker open; q or Esc quits back to your shell
 /opt/homebrew/bin/bash ./jade.sh
 
 # Or pick a theme directly
@@ -65,7 +66,10 @@ Then launch kitty:
 open -a kitty
 ```
 
-Already inside kitty? Reload the config with `ctrl+shift+f5`.
+Already inside kitty? The theme is synced live to all running kitty windows —
+no restart needed, and the picker stays open so you can flip through themes
+until you press `q`. (On the very first run, reload once with `ctrl+shift+f5`
+to activate remote control; after that every selection applies instantly.)
 
 ## License
 

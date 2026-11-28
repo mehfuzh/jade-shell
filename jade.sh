@@ -49,6 +49,23 @@ welcome() {
     ""
 }
 
+# Background apply: latest selection wins, output goes to the log
+APPLY_PID=""
+apply_bg() {
+  if [[ -n "$APPLY_PID" ]] && kill -0 "$APPLY_PID" 2>/dev/null; then
+    kill "$APPLY_PID" 2>/dev/null || true
+    wait "$APPLY_PID" 2>/dev/null || true
+  fi
+  ( apply_theme ) >>/tmp/jade-apply.log 2>&1 &
+  APPLY_PID=$!
+}
+wait_apply() {
+  if [[ -n "$APPLY_PID" ]]; then
+    wait "$APPLY_PID" 2>/dev/null || true
+    APPLY_PID=""
+  fi
+}
+
 # Arrow-key theme picker (falls back to numbers when stdin isn't a TTY)
 pick_theme() {
   local n=${#THEME_LIST[@]} sel=0 i key rest name label
@@ -66,12 +83,12 @@ pick_theme() {
       THEME="${THEME_LIST[REPLY - 1]}"
       return
     fi
-    echo "Invalid choice."; exit 1
+    echo "Invalid choice."; return 1
   fi
 
   tput civis 2>/dev/null || true
   trap 'tput cnorm 2>/dev/null || true' EXIT
-  echo "Choose a theme (↑/↓ or j/k to move, Enter to select, q to quit):"
+  echo "Choose a theme (↑/↓ or j/k previews live · Enter applies & closes · q quits, keeps current):"
   while :; do
     for ((i = 0; i < n; i++)); do
       name="${THEME_LIST[i]}"
@@ -82,17 +99,30 @@ pick_theme() {
         printf '\033[2K    %s\n' "$label"
       fi
     done
-    IFS= read -rsn1 key || exit 1
+    IFS= read -rsn1 key || { tput cnorm 2>/dev/null || true; trap - EXIT; return 1; }
     if [[ "$key" == $'\x1b' ]]; then
       rest=""
       IFS= read -rsn2 -t 0.05 rest || true
       key+="$rest"
     fi
     case "$key" in
-      $'\x1b[A'|k) sel=$(( (sel - 1 + n) % n )) ;;
-      $'\x1b[B'|j) sel=$(( (sel + 1) % n )) ;;
-      '') break ;;
-      q|$'\x03') echo; echo "Cancelled."; exit 1 ;;
+      $'\x1b[A'|k)
+        sel=$(( (sel - 1 + n) % n ))
+        THEME="${THEME_LIST[sel]}"; apply_bg ;;
+      $'\x1b[B'|j)
+        sel=$(( (sel + 1) % n ))
+        THEME="${THEME_LIST[sel]}"; apply_bg ;;
+      '')
+        THEME="${THEME_LIST[sel]}"; apply_bg; wait_apply
+        tput cnorm 2>/dev/null || true
+        trap - EXIT
+        return 0 ;;
+      q|$'\x03'|$'\x1b')
+        wait_apply
+        tput cnorm 2>/dev/null || true
+        trap - EXIT
+        echo; echo "Bye — last previewed theme stays applied."
+        return 1 ;;
     esac
     printf '\033[%dA' "$n"
   done
@@ -109,10 +139,6 @@ if [[ $# -gt 0 ]]; then
   esac
 fi
 welcome
-if [[ -z "$THEME" ]]; then
-  pick_theme
-fi
-echo "==> Using theme: $THEME"
 
 # Per-theme values: fg bg cursor url selfg selbg c0..c15 + starship colors
 theme_palette() {
@@ -167,7 +193,6 @@ theme_palette() {
         SDIR=#509475 SOK=#549e6a SERR=#ff5345 SBR=#d2689c SGI=#ff5345 STIME=#e5c736 ;;
     esac
 }
-theme_palette
 
 hex2rgb() { # #rrggbb -> r,g,b (starship style strings)
   local h="${1#\#}" r g b
@@ -200,7 +225,18 @@ else
   echo "Hack Nerd Font already installed, skipping."
 fi
 
-echo "==> Step 4: Writing kitty config ($THEME)"
+echo "==> Step 4: Hooking Starship into zsh"
+SHELL_RC="$HOME/.zshrc"
+touch "$SHELL_RC"
+if ! grep -q 'starship init' "$SHELL_RC"; then
+  printf '\n# Starship prompt\neval "$(starship init zsh)"\n' >> "$SHELL_RC"
+fi
+
+apply_theme() {
+echo "==> Applying theme: $THEME"
+theme_palette
+
+echo "==> Writing kitty config ($THEME)"
 KITTY_DIR="$HOME/.config/kitty"
 mkdir -p "$KITTY_DIR"
 
@@ -223,6 +259,10 @@ confirm_os_window_close 0
 hide_window_decorations no
 macos_titlebar_color    background
 macos_show_window_title_in window
+
+# Let jade.sh live-sync theme colors into running kitty windows
+allow_remote_control    yes
+listen_on               unix:/tmp/jade-kitty.sock
 
 include current-theme.conf
 CONF
@@ -254,7 +294,7 @@ color7  $C7
 color15 $C15
 THEMECONF
 
-echo "==> Step 5: Writing Starship config ($THEME)"
+echo "==> Writing Starship config ($THEME)"
 mkdir -p "$HOME/.config"
 cat > "$HOME/.config/starship.toml" <<TOML
 # $THEME Starship theme
@@ -302,12 +342,42 @@ format = "took [\$duration](bold $(hex2rgb "$STIME")) "
 disabled = true
 TOML
 
-echo "==> Step 6: Hooking Starship into zsh"
-SHELL_RC="$HOME/.zshrc"
-touch "$SHELL_RC"
-if ! grep -q 'starship init' "$SHELL_RC"; then
-  printf '\n# Starship prompt\neval "$(starship init zsh)"\n' >> "$SHELL_RC"
+echo "==> Syncing to running kitty"
+KITTY_BIN=""
+if command -v kitty >/dev/null 2>&1; then
+  KITTY_BIN="$(command -v kitty)"
+elif [[ -x /Applications/kitty.app/Contents/MacOS/kitty ]]; then
+  KITTY_BIN=/Applications/kitty.app/Contents/MacOS/kitty
 fi
 
-echo "==> Done ($THEME)! Configured: kitty, Hack Nerd Font, Starship, zsh hook."
-echo "Launch with: open -a kitty   | Reload config in kitty: ctrl+shift+f5"
+if pgrep -x kitty >/dev/null 2>&1 && [[ -n "$KITTY_BIN" ]]; then
+  COLOR_ARGS=(
+    "foreground=$FGC" "background=$BGC" "cursor=$CUR" "url_color=$URL"
+    "selection_foreground=$SELF" "selection_background=$SELBG"
+    "color0=$C0"  "color1=$C1"  "color2=$C2"  "color3=$C3"
+    "color4=$C4"  "color5=$C5"  "color6=$C6"  "color7=$C7"
+    "color8=$C8"  "color9=$C9"  "color10=$C10" "color11=$C11"
+    "color12=$C12" "color13=$C13" "color14=$C14" "color15=$C15"
+  )
+  if "$KITTY_BIN" @ --to unix:/tmp/jade-kitty.sock set-colors --all --configured "${COLOR_ARGS[@]}" >/dev/null 2>&1 \
+    || "$KITTY_BIN" @ set-colors --all --configured "${COLOR_ARGS[@]}" >/dev/null 2>&1; then
+    echo "Theme synced live to all running kitty windows. ✨"
+  else
+    echo "kitty is running but remote control isn't active yet."
+    echo "Reload once with ctrl+shift+f5 — after that, re-runs apply live."
+  fi
+else
+  echo "kitty isn't running — the theme applies on next launch."
+fi
+
+echo "==> Applied ($THEME) — kitty, Starship, zsh hook all up to date."
+}
+
+if [[ -n "$THEME" ]]; then
+  # Direct --theme mode: apply once and finish
+  apply_theme
+else
+  # One picker: arrows preview live, Enter confirms & closes, q keeps last preview
+  pick_theme || true
+  [[ -n "$THEME" ]] && echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
+fi
