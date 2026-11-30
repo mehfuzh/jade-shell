@@ -12,13 +12,16 @@ if (( BASH_VERSINFO[0] < 4 )); then
 fi
 
 # ---------- Theme definitions ----------
-THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-mocha osaka jade osaka-jade)
+THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-latte catppuccin-frappe catppuccin-macchiato catppuccin-mocha osaka jade osaka-jade)
 declare -A THEME_DESC=(
   [github-dark]="GitHub's dark palette"
   [dracula]="Classic purple/pink"
   [gruvbox-dark]="Warm retro groove"
   [tokyo-night]="Cool neon blues"
-  [catppuccin-mocha]="Soft pastels"
+  [catppuccin-latte]="Light pastel"
+  [catppuccin-frappe]="Muted mocha"
+  [catppuccin-macchiato]="Balanced latte"
+  [catppuccin-mocha]="Deep dark roast"
   [osaka]="Tokyo Night Osaka"
   [jade]="Calm greens"
   [osaka-jade]="craftzdog / Omarchy Osaka Jade"
@@ -200,12 +203,48 @@ theme_palette() {
       C3=#e0af68 C11=#ffc8a3 C4=#7aa2f7 C12=#a5c8ff C5=#bb9af7 C13=#d9b8ff
       C6=#89ddff C14=#b7e2ff C7=#c0caf5 C15=#f0f6fc
       SDIR=#7aa2f7 SOK=#9ece6a SERR=#f7768e SBR=#bb9af7 SGI=#f7768e STIME=#e0af68 ;;
+    catppuccin-latte)
+      FGC=#d9dbbe BGC=#eed8d5 CUR=#d1a05e URL=#d1a05e SELBG=#d1a05e SELF=#d9dbbe
+      C0=#eed8d5 C8=#d9dbbe C1=#ea9a5c C9=#ea9a5c C2=#d6dec4 C10=#d6dec4
+      C3=#e6bc91 C11=#e6bc91 C4=#d1a05e C12=#d1a05e C5=#d7b8fc C13=#d7b8fc
+      C6=#cbaed6 C14=#cbaed6 C7=#d9dbbe C15=#d9dbbe
+      SDIR=#d1a05e SOK=#d6dec4 SERR=#ea9a5c SBR=#d7b8fc SGI=#fab387 STIME=#e6bc91 ;;
+    catppuccin-frappe)
+      FGC=#d9dbbe BGC=#11111b CUR=#f5e0dc URL=#a6e3a1 SELBG=#81849c SELF=#d9dbbe
+      C0=#11111b C8=#81849c C1=#f38ba8 C9=#f38ba8 C2=#a6e3a1 C10=#a6e3a1
+      C3=#f9e2af C11=#f9e2af C4=#89b4fa C12=#89b4fa C5=#f5c2e7 C13=#f5c2e7
+      C6=#94e2d5 C14=#94e2d5 C7=#bac2de C15=#a6adc8
+      SDIR=#89b4fa SOK=#a6e3a1 SERR=#f38ba8 SBR=#f5c2e7 SGI=#fab387 STIME=#f9e2af ;;
+    catppuccin-macchiato)
+      FGC=#d9dbbe BGC=#1e1e2e CUR=#f5e0dc URL=#a6e3a1 SELBG=#81849c SELF=#d9dbbe
+      C0=#1e1e2e C8=#81849c C1=#f38ba8 C9=#f38ba8 C2=#a6e3a1 C10=#a6e3a1
+      C3=#f9e2af C11=#f9e2af C4=#89b4fa C12=#89b4fa C5=#f5c2e7 C13=#f5c2e7
+      C6=#94e2d5 C14=#94e2d5 C7=#bac2de C15=#a6adc8
+      SDIR=#89b4fa SOK=#a6e3a1 SERR=#f38ba8 SBR=#f5c2e7 SGI=#fab387 STIME=#f9e2af ;;
     catppuccin-mocha)
       FGC=#cdd6f4 BGC=#1e1e2e CUR=#f5e0dc URL=#89b4fa SELBG=#585b70 SELF=#cdd6f4
       C0=#45475a C8=#585b70 C1=#f38ba8 C9=#f38ba8 C2=#a6e3a1 C10=#a6e3a1
       C3=#f9e2af C11=#f9e2af C4=#89b4fa C12=#89b4fa C5=#f5c2e7 C13=#f5c2e7
-        C6=#94e2d5 C14=#94e2d5 C7=#bac2de C15=#a6adc8
-        SDIR=#89b4fa SOK=#a6e3a1 SERR=#f38ba8 SBR=#f5c2e7 SGI=#fab387 STIME=#f9e2af ;;
+      C6=#94e2d5 C14=#94e2d5 C7=#bac2de C15=#a6adc8
+      SDIR=#89b4fa SOK=#a6e3a1 SERR=#f38ba8 SBR=#f5c2e7 SGI=#fab387 STIME=#f9e2af ;;
+    osaka)  # Tokyo Night Osaka
+      FGC=#c0caf5 BGC=#1a233b CUR=#c0caf5 URL=#7dcfff SELBG=#28345a SELF=#c0caf5
+      C0=#16161e C8=#414868 C1=#f7768e C9=#ff7a93 C2=#9ece6a C10=#b9f7c7
+      C3=#e0af68 C11=#ffc8a3 C4=#7aa2f7 C12=#a5c8ff C5=#bb9af7 C13=#d9b8ff
+      C6=#89ddff C14=#b7e2ff C7=#c0caf5 C15=#f0f6fc
+      SDIR=#7aa2f7 SOK=#9ece6a SERR=#f7768e SBR=#bb9af7 SGI=#f7768e STIME=#e0af68 ;;
+    jade)  # jade-inspired green palette
+      FGC=#d6e5d0 BGC=#1b1f1a CUR=#a7d0a0 URL=#8fbf7f SELBG=#374d33 SELF=#1b1f1a
+      C0=#222c20 C8=#6b7d66 C1=#cf6a6a C9=#ff8f8f C2=#a7d0a0 C10=#c2e8bc
+      C3=#d9b36c C11=#f0cd8a C4=#7ba8c9 C12=#a5cee8 C5=#b48ead C13=#d0b3e0
+      C6=#8fbf7f C14=#b3e0a7 C7=#d6e5d0 C15=#f2f7ef
+      SDIR=#7ba8c9 SOK=#a7d0a0 SERR=#cf6a6a SBR=#b48ead SGI=#cf6a6a STIME=#d9b36c ;;
+    osaka-jade)  # Osaka Jade (craftzdog / Omarchy palette)
+      FGC=#c1c497 BGC=#111c18 CUR=#d7c995 URL=#2dd5b7 SELBG=#23372b SELF=#f6f5dd
+      C0=#23372b C8=#53685b C1=#ff5345 C9=#db9f9c C2=#549e6a C10=#63b07a
+      C3=#459451 C11=#e5c736 C4=#509475 C12=#acd4cf C5=#d2689c C13=#75bbb3
+      C6=#2dd5b7 C14=#8cd3cb C7=#f6f5dd C15=#9eebb3
+      SDIR=#509475 SOK=#549e6a SERR=#ff5345 SBR=#d2689c SGI=#ff5345 STIME=#e5c736 ;;
       osaka)  # Tokyo Night Osaka
         FGC=#c0caf5 BGC=#1a233b CUR=#c0caf5 URL=#7dcfff SELBG=#28345a SELF=#c0caf5
         C0=#16161e C8=#414868 C1=#f7768e C9=#ff7a93 C2=#9ece6a C10=#b9f7c7

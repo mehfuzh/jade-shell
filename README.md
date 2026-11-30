@@ -39,7 +39,10 @@ Everything is skipped if already installed, so re-running with a different `--th
 | 🟣 | `dracula` | Classic purple/pink |
 | 🟤 | `gruvbox-dark` | Warm retro groove |
 | 🔵 | `tokyo-night` | Cool neon blues |
-| 🌸 | `catppuccin-mocha` | Soft pastels |
+| 🌸 | `catppuccin-latte` | Light pastel |
+| ☕ | `catppuccin-frappe` | Muted mocha |
+| 🍵 | `catppuccin-macchiato` | Balanced latte |
+| 🌑 | `catppuccin-mocha` | Deep dark roast |
 | 🌃 | `osaka` | Tokyo Night Osaka |
 | 🟢 | `jade` | Calm greens |
 | ⭐ | `osaka-jade` | craftzdog / Omarchy Osaka Jade |
