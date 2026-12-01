@@ -36,16 +36,67 @@ is_theme() {
   return 1
 }
 
-usage() { local IFS='|'; echo "Usage: ./jade.sh [--theme ${THEME_LIST[*]}]"; }
+usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install"; }
 
-# ---------- Retro welcome screen ----------
-welcome() {
-  local green='' teal='' dim='' reset=''
-  if [[ -t 1 ]]; then
-    green=$'\033[38;2;84;158;106m'   # osaka-jade green
-    teal=$'\033[38;2;45;213;183m'    # osaka-jade teal
-    dim=$'\033[2m' reset=$'\033[0m'
+# ---------- Self-install as `jsh` ----------
+# Works from a file (`./jade.sh --install`) or from a curl pipe
+# (`curl -fsSL https://jade.sh | bash`): in the piped case there is no
+# script on disk, so download it. Idempotent.
+JADE_URL="https://raw.githubusercontent.com/mehfuzh/jade-shell/main/jade.sh"
+install_jsh() {
+  local dst_dir="$HOME/.local/bin" dst="$dst_dir/jsh"
+  [[ -f "$dst" && "$(head -c 400 "$dst" 2>/dev/null)" == *"[jade-shell]"* ]] \
+    && { echo "==> jsh already installed at $dst"; return 0; }
+  mkdir -p "$dst_dir"
+  if [[ -f "$0" && "$0" != "bash" ]]; then
+    cp "$0" "$dst"
+  else
+    echo "==> Installing jsh from $JADE_URL"
+    curl -fsSL "$JADE_URL" -o "$dst" || { echo "download failed" >&2; return 1; }
   fi
+  # Mark it so re-runs detect an existing install.
+  printf '\n# [jade-shell] installed\n' >> "$dst"
+  chmod +x "$dst"
+  echo "==> Installed $dst"
+  case ":$PATH:" in
+    *":$dst_dir:"*) ;;
+    *) echo "    Add it to your PATH:  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc" ;;
+  esac
+  hash -r 2>/dev/null || true
+}
+
+  # ---------- Retro welcome screen ----------
+  # hex -> "r;g;b" for truecolor escapes
+  jade_rgb() {
+    local h="${1#\#}"
+    echo "$((16#${h:0:2}));$((16#${h:2:2}));$((16#${h:4:2}))"
+  }
+
+  # ---------- Terminal music (macOS system sounds, non-blocking) ----------
+  sound() { # sound Tink Pop Funk ... — plays /System/Library/Sounds/<n>.aiff
+    [[ -x /usr/bin/afplay ]] || return 0
+    local n
+    (
+      for n in "$@"; do
+        afplay "/System/Library/Sounds/$n.aiff" 2>/dev/null || true
+      done
+    ) &
+  }
+  note_preview() { sound Tink; }              # little blip on each theme flip
+  note_apply()   { sound Pop Tink Pop Funk; } # jingle when a theme lands
+
+  welcome() {
+    # The JADE ascii wears the selected theme's colors (osaka-jade default).
+    local saved_theme="$THEME"
+    THEME="${THEME:-osaka-jade}"
+    theme_palette
+    THEME="$saved_theme"
+    local green='' teal='' dim='' reset=''
+    if [[ -t 1 ]]; then
+      green=$'\033[38;5;2m'   # theme green (palette color2)
+      teal=$'\033[38;5;6m'    # theme accent (palette color6)
+      dim=$'\033[2m' reset=$'\033[0m'
+    fi
   printf '%s\n' \
     "" \
     "${green}       ██╗ █████╗ ██████╗ ███████╗${reset}" \
@@ -128,8 +179,10 @@ pick_theme() {
     [[ -n "$old_stty" ]] && stty "$old_stty" 2>/dev/null
     tput cnorm 2>/dev/null || true
   }
-  trap cleanup_picker EXIT
-  echo "Choose a theme (↑/↓ or j/k previews live · Enter applies & closes · q quits, keeps current):"
+    trap cleanup_picker EXIT
+    # Banner in palette colors: OSC 4 recolors it live while you flip themes.
+    welcome
+    echo "Choose a theme (↑/↓ or j/k previews live · Enter applies & closes · q quits, keeps current):"
   while :; do
     for ((i = 0; i < n; i++)); do
       name="${THEME_LIST[i]}"
@@ -150,12 +203,12 @@ pick_theme() {
       done
     fi
     case "$key" in
-      $'\x1b[A'|$'\x1bOA'|$'\x1b[1;'*A|k)
-        sel=$(( (sel - 1 + n) % n ))
-        THEME="${THEME_LIST[sel]}"; preview_colors ;;
-      $'\x1b[B'|$'\x1bOB'|$'\x1b[1;'*B|j)
-        sel=$(( (sel + 1) % n ))
-        THEME="${THEME_LIST[sel]}"; preview_colors ;;
+        $'\x1b[A'|$'\x1bOA'|$'\x1b[1;'*A|k)
+          sel=$(( (sel - 1 + n) % n ))
+          THEME="${THEME_LIST[sel]}"; preview_colors; note_preview ;;
+        $'\x1b[B'|$'\x1bOB'|$'\x1b[1;'*B|j)
+          sel=$(( (sel + 1) % n ))
+          THEME="${THEME_LIST[sel]}"; preview_colors; note_preview ;;
       ''|$'\r'|$'\n')
         cleanup_picker; trap - EXIT
         return 0 ;;
@@ -168,14 +221,14 @@ pick_theme() {
   done
 }
 
-THEME="${THEME:-}"
-if [[ $# -gt 0 ]]; then
-  case "$1" in
-    --theme) THEME="${2:-}"; if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
-    *) usage; exit 1 ;;
-  esac
-fi
-welcome
+    THEME="${THEME:-}"
+    if [[ $# -gt 0 ]]; then
+      case "$1" in
+        --theme) THEME="${2:-}"; if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
+        --install|-i) install_jsh; exit 0 ;;
+        *) usage; exit 1 ;;
+      esac
+    fi
 
 # Per-theme values: fg bg cursor url selfg selbg c0..c15 + starship colors
 theme_palette() {
@@ -204,12 +257,12 @@ theme_palette() {
       C3=#e0af68 C11=#ffc8a3 C4=#7aa2f7 C12=#a5c8ff C5=#bb9af7 C13=#d9b8ff
       C6=#89ddff C14=#b7e2ff C7=#c0caf5 C15=#f0f6fc
       SDIR=#7aa2f7 SOK=#9ece6a SERR=#f7768e SBR=#bb9af7 SGI=#f7768e STIME=#e0af68 ;;
-    catppuccin-latte)
-      FGC=#d9dbbe BGC=#eed8d5 CUR=#d1a05e URL=#d1a05e SELBG=#d1a05e SELF=#d9dbbe
-      C0=#eed8d5 C8=#d9dbbe C1=#ea9a5c C9=#ea9a5c C2=#d6dec4 C10=#d6dec4
-      C3=#e6bc91 C11=#e6bc91 C4=#d1a05e C12=#d1a05e C5=#d7b8fc C13=#d7b8fc
-      C6=#cbaed6 C14=#cbaed6 C7=#d9dbbe C15=#d9dbbe
-      SDIR=#d1a05e SOK=#d6dec4 SERR=#ea9a5c SBR=#d7b8fc SGI=#fab387 STIME=#e6bc91 ;;
+      catppuccin-latte)  # actual Catppuccin Latte (light)
+        FGC=#4c4f69 BGC=#eff1f5 CUR=#dc8a78 URL=#1e66f5 SELBG=#bcc0cc SELF=#4c4f69
+        C0=#e6e9ef C8=#8c8fa1 C1=#d20f39 C9=#d20f39 C2=#40a02b C10=#40a02b
+        C3=#df8e1d C11=#df8e1d C4=#1e66f5 C12=#1e66f5 C5=#8839ef C13=#8839ef
+        C6=#179299 C14=#179299 C7=#4c4f69 C15=#6c6f85
+        SDIR=#1e66f5 SOK=#40a02b SERR=#d20f39 SBR=#8839ef SGI=#d20f39 STIME=#df8e1d ;;
     catppuccin-frappe)
       FGC=#d9dbbe BGC=#11111b CUR=#f5e0dc URL=#a6e3a1 SELBG=#81849c SELF=#d9dbbe
       C0=#11111b C8=#81849c C1=#f38ba8 C9=#f38ba8 C2=#a6e3a1 C10=#a6e3a1
@@ -250,36 +303,21 @@ theme_palette() {
         FGC=#ffb000 BGC=#0a0a08 CUR=#ffcc00 URL=#cc9900 SELBG=#2a1f00 SELF=#ffcc00
         C0=#2a1f00 C8=#805500 C1=#ff8800 C9=#ffaa00 C2=#ffcc00 C10=#ffcc00
         C3=#ffd700 C11=#ffdd00 C4=#cc9900 C12=#ffbb00 C5=#ff9900 C13=#ffaa00
-        C6=#cc9900 C14=#ffb000 C7=#d4aa00 C15=#ffcc00
-        SDIR=#cc9900 SOK=#ffcc00 SERR=#ff8800 SBR=#d4aa00 SGI=#ff8800 STIME=#ffd700 ;;
-        osaka)  # Tokyo Night Osaka
-          FGC=#c0caf5 BGC=#1a233b CUR=#c0caf5 URL=#7dcfff SELBG=#28345a SELF=#c0caf5
-        C0=#16161e C8=#414868 C1=#f7768e C9=#ff7a93 C2=#9ece6a C10=#b9f7c7
-        C3=#e0af68 C11=#ffc8a3 C4=#7aa2f7 C12=#a5c8ff C5=#bb9af7 C13=#d9b8ff
-        C6=#89ddff C14=#b7e2ff C7=#c0caf5 C15=#f0f6fc
-        SDIR=#7aa2f7 SOK=#9ece6a SERR=#f7768e SBR=#bb9af7 SGI=#f7768e STIME=#e0af68 ;;
-      jade)  # jade-inspired green palette
-        FGC=#d6e5d0 BGC=#1b1f1a CUR=#a7d0a0 URL=#8fbf7f SELBG=#374d33 SELF=#1b1f1a
-        C0=#222c20 C8=#6b7d66 C1=#cf6a6a C9=#ff8f8f C2=#a7d0a0 C10=#c2e8bc
-        C3=#d9b36c C11=#f0cd8a C4=#7ba8c9 C12=#a5cee8 C5=#b48ead C13=#d0b3e0
-        C6=#8fbf7f C14=#b3e0a7 C7=#d6e5d0 C15=#f2f7ef
-        SDIR=#7ba8c9 SOK=#a7d0a0 SERR=#cf6a6a SBR=#b48ead SGI=#cf6a6a STIME=#d9b36c ;;
-      osaka-jade)  # Osaka Jade (craftzdog / Omarchy palette)
-        FGC=#c1c497 BGC=#111c18 CUR=#d7c995 URL=#2dd5b7 SELBG=#23372b SELF=#f6f5dd
-        C0=#23372b C8=#53685b C1=#ff5345 C9=#db9f9c C2=#549e6a C10=#63b07a
-        C3=#459451 C11=#e5c736 C4=#509475 C12=#acd4cf C5=#d2689c C13=#75bbb3
-        C6=#2dd5b7 C14=#8cd3cb C7=#f6f5dd C15=#9eebb3
-        SDIR=#509475 SOK=#549e6a SERR=#ff5345 SBR=#d2689c SGI=#ff5345 STIME=#e5c736 ;;
-    esac
+          C6=#cc9900 C14=#ffb000 C7=#d4aa00 C15=#ffcc00
+          SDIR=#cc9900 SOK=#ffcc00 SERR=#ff8800 SBR=#d4aa00 SGI=#ff8800 STIME=#ffd700 ;;
+      esac
 }
 
-hex2rgb() { # #rrggbb -> r,g,b (starship style strings)
-  local h="${1#\#}" r g b
-  r=$((16#${h:0:2})); g=$((16#${h:2:2})); b=$((16#${h:4:2}))
-  echo "$r,$g,$b"
-}
+  hex2rgb() { # #rrggbb -> r,g,b (starship style strings)
+    local h="${1#\#}" r g b
+    r=$((16#${h:0:2})); g=$((16#${h:2:2})); b=$((16#${h:4:2}))
+    echo "$r,$g,$b"
+  }
 
-echo "==> Step 1: Installing kitty terminal"
+  # Printed here so the theme palette and helpers above are defined.
+  welcome
+
+  echo "==> Step 1: Installing kitty terminal"
 if ! command -v kitty >/dev/null 2>&1 && [ ! -d /Applications/kitty.app ]; then
   brew install --cask kitty
 else
@@ -312,6 +350,7 @@ if ! grep -q 'starship init' "$SHELL_RC"; then
 fi
 
 apply_theme() {
+note_apply  # jingle the moment the theme lands
 echo "==> Applying theme: $THEME"
 theme_palette
 
@@ -449,18 +488,21 @@ else
   echo "kitty isn't running — the theme applies on next launch."
 fi
 
-echo "==> Applied ($THEME) — kitty, Starship, zsh hook all up to date."
-}
+    echo "==> Applied ($THEME) — kitty, Starship, zsh hook all up to date."
+  }
 
 if [[ -n "$THEME" ]]; then
-  # Direct --theme mode: apply once and finish
-  apply_theme
-else
+    # Direct --theme mode: apply once and finish
+    apply_theme
+    install_jsh || true
+  else
   # One picker: arrows preview live (OSC colors, no tty races), Enter or q
   # writes the config files once and closes.
-  pick_theme || true
-  if [[ -n "$THEME" ]]; then
-    apply_theme >>/tmp/jade-apply.log 2>&1 || true
-    echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
+    pick_theme || true
+    if [[ -n "$THEME" ]]; then
+      welcome   # re-draw the JADE ascii in the theme you just picked
+      apply_theme >>/tmp/jade-apply.log 2>&1 || true
+        echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
+      fi
+      install_jsh || true
   fi
-fi

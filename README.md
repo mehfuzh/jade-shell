@@ -20,7 +20,9 @@
 
 ## What it does
 
-Running `./jade.sh` greets you with a retro ASCII welcome screen, then:
+Running `./jade.sh` greets you with a retro ASCII welcome screen drawn in the
+selected theme's colors (with a little macOS sound jingle when a theme lands),
+then:
 
 1. Install **kitty** (via Homebrew cask) if missing
 2. Install the **Starship** prompt if missing
@@ -56,13 +58,18 @@ Everything is skipped if already installed, so re-running with a different `--th
 ## Usage
 
 ```bash
-# Interactive picker — ↑/↓ (or j/k) to move, Enter applies the theme live
-# and keeps the picker open; q or Esc quits back to your shell
-/opt/homebrew/bin/bash ./jade.sh
+# One-shot, curl-style — previews live, applies, and installs itself as `jsh`
+curl -fsSL https://raw.githubusercontent.com/mehfuzh/jade-shell/main/jade.sh | bash
 
-# Or pick a theme directly
-/opt/homebrew/bin/bash ./jade.sh --theme osaka-jade
+# …then just run it any time
+jsh              # interactive picker (↑/↓ previews live, Enter applies)
+jsh --theme osaka-jade
 ```
+
+`jsh` lands in `~/.local/bin` (add it to PATH if needed:
+`echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`).
+You can also run the script directly without installing:
+`/opt/homebrew/bin/bash ./jade.sh`, or `./jade.sh --install` to just install `jsh`.
 
 Then launch kitty:
 
