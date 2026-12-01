@@ -90,22 +90,7 @@ install_jsh() {
       ) &
       JADE_SOUND_PID=$!
     }
-      note_preview() { sound Tink; }  # little blip on each theme flip
-      # The apply jingle plays synchronously: it's short (~1.5s), runs only
-      # once right before the script ends, and a foreground afplay can
-      # neither spill sound past program exit nor hang the exit.
-      note_apply() {
-        [[ -x /usr/bin/afplay ]] || return 0
-        if [[ -n "$JADE_SOUND_PID" ]]; then
-          kill "$JADE_SOUND_PID" 2>/dev/null || true
-          pkill -P "$JADE_SOUND_PID" 2>/dev/null || true
-          JADE_SOUND_PID=""
-        fi
-        local n
-        for n in Tink Hero; do
-          afplay "/System/Library/Sounds/$n.aiff" 2>/dev/null || true
-        done
-      }
+        note_preview() { sound Tink; }  # little blip on each theme flip
 
   welcome() {
     # The JADE ascii wears the selected theme's colors (osaka-jade default).
@@ -371,9 +356,8 @@ if ! grep -q 'starship init' "$SHELL_RC"; then
   printf '\n# Starship prompt\neval "$(starship init zsh)"\n' >> "$SHELL_RC"
 fi
 
-apply_theme() {
-note_apply  # jingle the moment the theme lands
-echo "==> Applying theme: $THEME"
+  apply_theme() {
+  echo "==> Applying theme: $THEME"
 theme_palette
 
 echo "==> Writing kitty config ($THEME)"
