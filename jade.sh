@@ -73,15 +73,23 @@ install_jsh() {
   }
 
   # ---------- Terminal music (macOS system sounds, non-blocking) ----------
-  sound() { # sound Tink Pop Funk ... — plays /System/Library/Sounds/<n>.aiff
-    [[ -x /usr/bin/afplay ]] || return 0
-    local n
-    (
-      for n in "$@"; do
-        afplay "/System/Library/Sounds/$n.aiff" 2>/dev/null || true
-      done
-    ) &
-  }
+    JADE_SOUND_PID=""
+    sound() { # sound Tink Pop Funk ... — plays /System/Library/Sounds/<n>.aiff
+      [[ -x /usr/bin/afplay ]] || return 0
+      # Stop the still-playing previous sound so blips never stack up
+      # (e.g. a lingering preview Tink under the apply jingle).
+      if [[ -n "$JADE_SOUND_PID" ]]; then
+        kill "$JADE_SOUND_PID" 2>/dev/null || true
+        pkill -P "$JADE_SOUND_PID" 2>/dev/null || true
+      fi
+      local n
+      (
+        for n in "$@"; do
+          afplay "/System/Library/Sounds/$n.aiff" 2>/dev/null || true
+        done
+      ) &
+      JADE_SOUND_PID=$!
+    }
   note_preview() { sound Tink; }              # little blip on each theme flip
   note_apply()   { sound Pop Tink Pop Funk; } # jingle when a theme lands
 
