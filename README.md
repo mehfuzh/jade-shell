@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  A one-script macOS terminal makeover — <b>kitty</b> · <b>Starship</b> · <b>Hack Nerd Font</b><br>
-  8 hand-tuned themes, including the signature <b>Osaka Jade</b>.
+    A one-script macOS terminal makeover — <b>kitty</b> · <b>Starship</b> · <b>Hack Nerd Font</b><br>
+    12 hand-tuned themes, including the signature <b>Osaka Jade</b>.
 </p>
 
 <p align="center">
@@ -45,7 +45,8 @@ Everything is skipped if already installed, so re-running with a different `--th
 | 🌑 | `catppuccin-mocha` | Deep dark roast |
 | 🌃 | `osaka` | Tokyo Night Osaka |
 | 🟢 | `jade` | Calm greens |
-| ⭐ | `osaka-jade` | craftzdog / Omarchy Osaka Jade |
+ | ⭐ | `osaka-jade` | craftzdog / Omarchy Osaka Jade |
+ | 📺 | `retropc` | Omarchy RetroPC amber phosphor |
 
 ## Requirements
 

@@ -12,9 +12,9 @@ if (( BASH_VERSINFO[0] < 4 )); then
 fi
 
 # ---------- Theme definitions ----------
-THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-latte catppuccin-frappe catppuccin-macchiato catppuccin-mocha osaka jade osaka-jade)
-declare -A THEME_DESC=(
-  [github-dark]="GitHub's dark palette"
+  THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-latte catppuccin-frappe catppuccin-macchiato catppuccin-mocha osaka jade osaka-jade retropc)
+  declare -A THEME_DESC=(
+    [github-dark]="GitHub's dark palette"
   [dracula]="Classic purple/pink"
   [gruvbox-dark]="Warm retro groove"
   [tokyo-night]="Cool neon blues"
@@ -24,8 +24,9 @@ declare -A THEME_DESC=(
   [catppuccin-mocha]="Deep dark roast"
   [osaka]="Tokyo Night Osaka"
   [jade]="Calm greens"
-  [osaka-jade]="craftzdog / Omarchy Osaka Jade"
-)
+    [osaka-jade]="craftzdog / Omarchy Osaka Jade"
+    [retropc]="Omarchy RetroPC amber phosphor"
+  )
 
 is_theme() {
   local t
@@ -57,7 +58,7 @@ welcome() {
     "  ${teal}▄▄ S H E L L ▄▄${reset}${dim}  terminal makeover system  v1.0${reset}" \
     "  ${dim}┌────────────────────────────────────────────┐${reset}" \
     "  ${dim}│${reset} ${teal}READY.${reset} kitty · starship · hack nerd font   ${dim}│${reset}" \
-    "  ${dim}│${reset} 8 hand-tuned themes · signature OSAKA JADE ${dim}│${reset}" \
+      "  ${dim}│${reset} 12 hand-tuned themes · signature OSAKA JADE ${dim}│${reset}" \
     "  ${dim}└────────────────────────────────────────────┘${reset}" \
     ""
 }
@@ -243,10 +244,16 @@ theme_palette() {
       FGC=#c1c497 BGC=#111c18 CUR=#d7c995 URL=#2dd5b7 SELBG=#23372b SELF=#f6f5dd
       C0=#23372b C8=#53685b C1=#ff5345 C9=#db9f9c C2=#549e6a C10=#63b07a
       C3=#459451 C11=#e5c736 C4=#509475 C12=#acd4cf C5=#d2689c C13=#75bbb3
-      C6=#2dd5b7 C14=#8cd3cb C7=#f6f5dd C15=#9eebb3
-      SDIR=#509475 SOK=#549e6a SERR=#ff5345 SBR=#d2689c SGI=#ff5345 STIME=#e5c736 ;;
-      osaka)  # Tokyo Night Osaka
-        FGC=#c0caf5 BGC=#1a233b CUR=#c0caf5 URL=#7dcfff SELBG=#28345a SELF=#c0caf5
+        C6=#2dd5b7 C14=#8cd3cb C7=#f6f5dd C15=#9eebb3
+        SDIR=#509475 SOK=#549e6a SERR=#ff5345 SBR=#d2689c SGI=#ff5345 STIME=#e5c736 ;;
+      retropc)  # RetroPC (Omarchy amber phosphor CRT)
+        FGC=#ffb000 BGC=#0a0a08 CUR=#ffcc00 URL=#cc9900 SELBG=#2a1f00 SELF=#ffcc00
+        C0=#2a1f00 C8=#805500 C1=#ff8800 C9=#ffaa00 C2=#ffcc00 C10=#ffcc00
+        C3=#ffd700 C11=#ffdd00 C4=#cc9900 C12=#ffbb00 C5=#ff9900 C13=#ffaa00
+        C6=#cc9900 C14=#ffb000 C7=#d4aa00 C15=#ffcc00
+        SDIR=#cc9900 SOK=#ffcc00 SERR=#ff8800 SBR=#d4aa00 SGI=#ff8800 STIME=#ffd700 ;;
+        osaka)  # Tokyo Night Osaka
+          FGC=#c0caf5 BGC=#1a233b CUR=#c0caf5 URL=#7dcfff SELBG=#28345a SELF=#c0caf5
         C0=#16161e C8=#414868 C1=#f7768e C9=#ff7a93 C2=#9ece6a C10=#b9f7c7
         C3=#e0af68 C11=#ffc8a3 C4=#7aa2f7 C12=#a5c8ff C5=#bb9af7 C13=#d9b8ff
         C6=#89ddff C14=#b7e2ff C7=#c0caf5 C15=#f0f6fc
