@@ -90,11 +90,16 @@ install_jsh() {
       ) &
       JADE_SOUND_PID=$!
     }
-    note_preview() { sound Tink; }              # little blip on each theme flip
-    note_apply()   { sound Pop Tink Pop Funk; } # jingle when a theme lands
-    sound_wait() { # let the jingle finish so it doesn't spill past program exit
-      [[ -n "$JADE_SOUND_PID" ]] && wait "$JADE_SOUND_PID" 2>/dev/null || true
-    }
+      note_preview() { sound Tink; }        # little blip on each theme flip
+      note_apply()   { sound Tink Hero; }   # snappy ~1.5s jingle when a theme lands
+      sound_wait() { # let the jingle finish, but never block more than 3s
+        [[ -n "$JADE_SOUND_PID" ]] || return 0
+        ( sleep 3; kill "$JADE_SOUND_PID" 2>/dev/null; pkill -P "$JADE_SOUND_PID" 2>/dev/null ) & local watchdog=$!
+        wait "$JADE_SOUND_PID" 2>/dev/null || true
+        kill "$watchdog" 2>/dev/null || true
+        wait "$watchdog" 2>/dev/null || true
+        JADE_SOUND_PID=""
+      }
 
   welcome() {
     # The JADE ascii wears the selected theme's colors (osaka-jade default).
