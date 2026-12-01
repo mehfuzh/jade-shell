@@ -90,15 +90,21 @@ install_jsh() {
       ) &
       JADE_SOUND_PID=$!
     }
-      note_preview() { sound Tink; }        # little blip on each theme flip
-      note_apply()   { sound Tink Hero; }   # snappy ~1.5s jingle when a theme lands
-      sound_wait() { # let the jingle finish, but never block more than 3s
-        [[ -n "$JADE_SOUND_PID" ]] || return 0
-        ( sleep 3; kill "$JADE_SOUND_PID" 2>/dev/null; pkill -P "$JADE_SOUND_PID" 2>/dev/null ) & local watchdog=$!
-        wait "$JADE_SOUND_PID" 2>/dev/null || true
-        kill "$watchdog" 2>/dev/null || true
-        wait "$watchdog" 2>/dev/null || true
-        JADE_SOUND_PID=""
+      note_preview() { sound Tink; }  # little blip on each theme flip
+      # The apply jingle plays synchronously: it's short (~1.5s), runs only
+      # once right before the script ends, and a foreground afplay can
+      # neither spill sound past program exit nor hang the exit.
+      note_apply() {
+        [[ -x /usr/bin/afplay ]] || return 0
+        if [[ -n "$JADE_SOUND_PID" ]]; then
+          kill "$JADE_SOUND_PID" 2>/dev/null || true
+          pkill -P "$JADE_SOUND_PID" 2>/dev/null || true
+          JADE_SOUND_PID=""
+        fi
+        local n
+        for n in Tink Hero; do
+          afplay "/System/Library/Sounds/$n.aiff" 2>/dev/null || true
+        done
       }
 
   welcome() {
@@ -510,7 +516,6 @@ fi
 if [[ -n "$THEME" ]]; then
       # Direct --theme mode: apply once and finish
       apply_theme
-      sound_wait  # let the jingle finish before exiting
       install_jsh || true
     else
   # One picker: arrows preview live (OSC colors, no tty races), Enter or q
@@ -521,6 +526,5 @@ if [[ -n "$THEME" ]]; then
       apply_theme >>/tmp/jade-apply.log 2>&1 || true
         echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
       fi
-        sound_wait  # let the jingle finish before exiting
-        install_jsh || true
-    fi
+          install_jsh || true
+      fi
