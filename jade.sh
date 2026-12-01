@@ -90,8 +90,11 @@ install_jsh() {
       ) &
       JADE_SOUND_PID=$!
     }
-  note_preview() { sound Tink; }              # little blip on each theme flip
-  note_apply()   { sound Pop Tink Pop Funk; } # jingle when a theme lands
+    note_preview() { sound Tink; }              # little blip on each theme flip
+    note_apply()   { sound Pop Tink Pop Funk; } # jingle when a theme lands
+    sound_wait() { # let the jingle finish so it doesn't spill past program exit
+      [[ -n "$JADE_SOUND_PID" ]] && wait "$JADE_SOUND_PID" 2>/dev/null || true
+    }
 
   welcome() {
     # The JADE ascii wears the selected theme's colors (osaka-jade default).
@@ -500,10 +503,11 @@ fi
   }
 
 if [[ -n "$THEME" ]]; then
-    # Direct --theme mode: apply once and finish
-    apply_theme
-    install_jsh || true
-  else
+      # Direct --theme mode: apply once and finish
+      apply_theme
+      sound_wait  # let the jingle finish before exiting
+      install_jsh || true
+    else
   # One picker: arrows preview live (OSC colors, no tty races), Enter or q
   # writes the config files once and closes.
     pick_theme || true
@@ -512,5 +516,6 @@ if [[ -n "$THEME" ]]; then
       apply_theme >>/tmp/jade-apply.log 2>&1 || true
         echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
       fi
-      install_jsh || true
-  fi
+        sound_wait  # let the jingle finish before exiting
+        install_jsh || true
+    fi
