@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Apple's /bin/bash is 3.2 and can't do fractional `read -t` (breaks arrow keys).
-# Re-exec into a bash >= 4 if we landed on an old one.
-if (( BASH_VERSINFO[0] < 4 )); then
-  for _b in /opt/homebrew/bin/bash /usr/local/bin/bash; do
-    [[ -x "$_b" ]] && exec "$_b" "$0" "$@"
-  done
-  echo "jade.sh needs bash 4+ (brew install bash)" >&2
-  exit 1
-fi
+# Works with macOS's stock bash 3.2: no associative arrays, no fractional
+# `read -t` timeouts (bash 3.2 only accepts whole seconds there).
 
 # ---------- Theme definitions ----------
   THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-latte catppuccin-frappe catppuccin-macchiato catppuccin-mocha osaka jade osaka-jade retropc)
