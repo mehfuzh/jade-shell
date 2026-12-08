@@ -8,6 +8,11 @@ set -euo pipefail
   THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-latte catppuccin-frappe catppuccin-macchiato catppuccin-mocha osaka jade osaka-jade retropc)
 
 theme_desc() {
+  local _td _d
+  if _td="$(themes_dir "$1")"; then
+    _d="$(manifest_get "$_td/$1.json" description)"
+    [[ -n "$_d" ]] && { echo "$_d"; return 0; }
+  fi
   case "$1" in
     github-dark)        echo "GitHub's dark palette" ;;
     dracula)            echo "Classic purple/pink" ;;
@@ -34,6 +39,87 @@ is_theme() {
 
 usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --no-starship | jsh --offline | jsh --uninstall"; }
 
+# ---------- Portable theme manifests ----------
+# Each theme can live in themes/<name>.json (flat, one pair per line, the
+# "ansi" array on a single line) — parsed with plain sed so there is no
+# jq/JSON dependency. Any key not found falls back to the embedded
+# palettes in theme_palette(), so a missing or partial manifest can
+# never break the run.
+# Share dir for manifests copied by --install (curl | bash installs).
+JADE_SHARE_DIR="$HOME/.local/share/jade"
+
+themes_dir() { # theme -> dir holding its manifest, or fail
+  local d
+  for d in "${0%/*}/themes" "$JADE_SHARE_DIR/themes"; do
+    [[ -f "$d/$1.json" ]] && { echo "$d"; return 0; }
+  done
+  return 1
+}
+
+manifest_get() { # file key -> value ("#rrggbb" or plain string)
+  sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$1" | head -n1
+}
+
+manifest_ansi() { # file -> 16 colors space-separated
+  sed -n 's/.*"ansi"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' "$1" \
+    | head -n1 | tr -d '"' | tr ',' ' '
+}
+
+load_manifest() { # file; sets FGC BGC CUR URL SELF SELBG C0..C15 S* ; fails if unusable
+  local f="$1" i=0 c
+  FGC="$(manifest_get "$f" foreground)"  BGC="$(manifest_get "$f" background)"
+  CUR="$(manifest_get "$f" cursor)"       URL="$(manifest_get "$f" url)"
+  SELF="$(manifest_get "$f" selection_foreground)"
+  SELBG="$(manifest_get "$f" selection_background)"
+  SDIR="$(manifest_get "$f" dir)"        SOK="$(manifest_get "$f" ok)"
+  SERR="$(manifest_get "$f" err)"         SBR="$(manifest_get "$f" branch)"
+  SGI="$(manifest_get "$f" git)"          STIME="$(manifest_get "$f" duration)"
+  [[ -n "$FGC" && -n "$BGC" && -n "$CUR" && -n "$SELF" && -n "$SELBG" && -n "$URL" ]] || return 1
+  for c in $(manifest_ansi "$f"); do
+    printf -v "C$i" '%s' "$c"
+    i=$((i + 1))
+  done
+  (( i == 16 )) || return 1
+  return 0
+}
+
+# ---------- iTerm2 renderer ----------
+# iTerm2 auto-loads JSON "dynamic profiles" from this dir; components are
+# 0..1 floats per key. Pure local file write — fine under --offline.
+iterm_rgb() { # #rrggbb -> iTerm component JSON
+  local h="${1#\#}" r g b
+  r=$((16#${h:0:2})); g=$((16#${h:2:2})); b=$((16#${h:4:2}))
+  printf '{ "Color Space" : "sRGB", "Red Component" : %s, "Green Component" : %s, "Blue Component" : %s }' \
+    "$(awk "BEGIN{printf \"%.4f\", $r/255}")" \
+    "$(awk "BEGIN{printf \"%.4f\", $g/255}")" \
+    "$(awk "BEGIN{printf \"%.4f\", $b/255}")"
+}
+
+write_iterm2() { # current palette -> iTerm2 dynamic profile
+  local dir="$HOME/Library/Application Support/iTerm2/DynamicProfiles" f i
+  mkdir -p "$dir"
+  f="$dir/jade-shell-$THEME.json"
+  {
+    printf '{\n  "Profiles" : [ {\n'
+    printf '    "Name" : "jade-shell — %s",\n' "$THEME"
+    printf '    "Cursor Color" : %s,\n' "$(iterm_rgb "$CUR")"
+    printf '    "Cursor Text Color" : %s,\n' "$(iterm_rgb "$BGC")"
+    printf '    "Background Color" : %s,\n' "$(iterm_rgb "$BGC")"
+    printf '    "Foreground Color" : %s,\n' "$(iterm_rgb "$FGC")"
+    printf '    "Link Color" : %s,\n' "$(iterm_rgb "$URL")"
+    printf '    "Selected Text Color" : %s,\n' "$(iterm_rgb "$SELF")"
+    printf '    "Selection Color" : %s,\n' "$(iterm_rgb "$SELBG")"
+    for ((i = 0; i <= 15; i++)); do
+      printf '    "Ansi %d Color" : %s%s\n' "$i" "$(iterm_rgb "$(eval "echo \\\$C$i")")" \
+        "$([[ $i -eq 15 ]] && printf '' || printf ',')"
+    done
+    printf '  } ]\n}\n'
+  } > "$f"
+  echo "==> Wrote iTerm2 dynamic profile: $f"
+  echo "    iTerm2 picks it up automatically — Settings > Profiles >"
+  echo "    Colors, preset \"jade-shell — $THEME\"."
+}
+
 # ---------- Self-install as `jsh` ----------
 # Works from a file (`./jade.sh --install`) or from a curl pipe
 # (`curl -fsSL https://jade.sh | bash`): in the piped case there is no
@@ -49,6 +135,12 @@ install_jsh() {
   [[ -f "$dst" && "$(head -c 400 "$dst" 2>/dev/null)" == *"[jade-shell]"* ]] \
     && { echo "==> jsh already installed at $dst"; return 0; }
   mkdir -p "$dst_dir"
+  # Ship the portable theme manifests alongside the script, so the
+  # installed `jsh` renders themes from ~/.local/share/jade/themes/.
+  if [[ -d "${0%/*}/themes" ]]; then
+    mkdir -p "$JADE_SHARE_DIR/themes"
+    cp "${0%/*}"/themes/*.json "$JADE_SHARE_DIR/themes/" 2>/dev/null || true
+  fi
   if [[ -f "$0" && "$0" != "bash" ]]; then
     cp "$0" "$dst"
   else
@@ -108,6 +200,12 @@ uninstall_jsh() {
   echo "--> Removing kitty config written by jade-shell"
   rm -f "$HOME/.config/kitty/current-theme.conf"
   rm -f "$HOME/.config/kitty/kitty.conf"
+
+  echo "--> Removing iTerm2 dynamic profiles written by jade-shell"
+  rm -f "$HOME/Library/Application Support/iTerm2/DynamicProfiles/"jade-shell-*.json
+
+  echo "--> Removing copied theme manifests"
+  rm -rf "$JADE_SHARE_DIR"
   # only rmdir if empty: never delete a kitty dir with user files in it
   rmdir "$HOME/.config/kitty" 2>/dev/null || true
 
@@ -301,7 +399,15 @@ pick_theme() {
     done
 
 # Per-theme values: fg bg cursor url selfg selbg c0..c15 + starship colors
+# Prefers a portable manifest (themes/<name>.json) over the embedded
+# fallback palettes below — same variables either way, so every renderer
+# (kitty.conf, starship.toml, iTerm2 JSON) is unchanged.
 theme_palette() {
+  local _td
+  if _td="$(themes_dir "$THEME")"; then
+    load_manifest "$_td/$THEME.json" && return 0
+    echo "    Manifest for $THEME incomplete — using embedded palette." >&2
+  fi
   case "$THEME" in
     github-dark)
       FGC=#e6edf3 BGC=#0d1117 CUR=#58a6ff URL=#58a6ff SELBG=#58a6ff SELF=#0d1117
@@ -409,23 +515,28 @@ elif command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; the
   HAS_STARSHIP=1
 else
   echo "==> Step 2: Installing Starship prompt"
-  # Install into ~/.local/bin, not the default /usr/local/bin, which needs
-  # sudo on locked-down corporate machines. If the download is blocked
-  # (some orgs), fall back to Homebrew, and give up gracefully — Starship
-  # is optional: kitty + themes work fine without it.
+  # Prefer Homebrew so the install is brew-owned and easy to remove with
+  # `brew uninstall starship`. Only if brew can't (missing, blocked, or
+  # non-arm/x86 bottle absent) fall back to the official installer into
+  # ~/.local/bin — never the default /usr/local/bin, which needs sudo on
+  # locked-down corporate machines. Give up gracefully — Starship is
+  # optional: kitty + themes work fine without it.
   HAS_STARSHIP=0
-  mkdir -p "$JADE_BIN_DIR"
-  if curl -fsSL --connect-timeout 10 https://starship.rs/install.sh \
-       | sh -s -- --yes --bin-dir "$JADE_BIN_DIR" 2>/dev/null \
-     && { command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; }; then
-    HAS_STARSHIP=1
-  elif brew install starship 2>/dev/null \
+  if brew install starship 2>/dev/null \
        && command -v starship >/dev/null 2>&1; then
     HAS_STARSHIP=1
     echo "    Installed Starship via Homebrew."
   else
-    echo "    Could not install Starship (network policy?) — continuing without it."
-    echo "    Your prompt stays the stock zsh one; kitty + themes are unaffected."
+    echo "    Homebrew unavailable or blocked — trying starship.rs installer."
+    mkdir -p "$JADE_BIN_DIR"
+    if curl -fsSL --connect-timeout 10 https://starship.rs/install.sh \
+         | sh -s -- --yes --bin-dir "$JADE_BIN_DIR" 2>/dev/null \
+       && { command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; }; then
+      HAS_STARSHIP=1
+    else
+      echo "    Could not install Starship (network policy?) — continuing without it."
+      echo "    Your prompt stays the stock zsh one; kitty + themes are unaffected."
+    fi
   fi
 fi
 if [[ "$HAS_STARSHIP" == 1 ]]; then
@@ -523,6 +634,8 @@ color14 $C14
 color7  $C7
 color15 $C15
 THEMECONF
+
+write_iterm2
 
 if [[ "$HAS_STARSHIP" == 0 ]]; then
   echo "==> Skipping Starship config (no Starship) ($THEME)"
