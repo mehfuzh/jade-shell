@@ -53,6 +53,7 @@ Everything is skipped if already installed, so re-running with a different `--th
 ## Requirements
 
 - macOS with [Homebrew](https://brew.sh)
+- No sudo needed: kitty goes through Homebrew (`/opt/homebrew`, user-writable), Starship and `jsh` land in `~/.local/bin`, fonts in `~/Library/Fonts` — nothing is written to `/usr/local/bin`.
 - **bash ≥ 4** (the script uses `declare -A`; macOS ships bash 3.2). Install with `brew install bash` — Homebrew's bash lives at `/opt/homebrew/bin/bash`.
 
 ## Usage

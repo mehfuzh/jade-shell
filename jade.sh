@@ -39,8 +39,12 @@ usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --ins
 # (`curl -fsSL https://jade.sh | bash`): in the piped case there is no
 # script on disk, so download it. Idempotent.
 JADE_URL="https://raw.githubusercontent.com/mehfuzh/jade-shell/main/jade.sh"
+# User-writable install dir — never /usr/local/bin, so this works on
+# corporate machines without sudo.
+JADE_BIN_DIR="$HOME/.local/bin"
+
 install_jsh() {
-  local dst_dir="$HOME/.local/bin"
+  local dst_dir="$JADE_BIN_DIR"
   local dst="$dst_dir/jsh"
   [[ -f "$dst" && "$(head -c 400 "$dst" 2>/dev/null)" == *"[jade-shell]"* ]] \
     && { echo "==> jsh already installed at $dst"; return 0; }
@@ -333,11 +337,17 @@ else
 fi
 
 echo "==> Step 2: Installing Starship prompt"
-if ! command -v starship >/dev/null 2>&1; then
-  curl -sS https://starship.rs/install.sh | sh -s -- --yes
+if ! command -v starship >/dev/null 2>&1 && [ ! -x "$JADE_BIN_DIR/starship" ]; then
+  # Install into ~/.local/bin, not the default /usr/local/bin, which needs
+  # sudo on locked-down corporate machines.
+  mkdir -p "$JADE_BIN_DIR"
+  curl -sS https://starship.rs/install.sh \
+    | sh -s -- --yes --bin-dir "$JADE_BIN_DIR"
 else
   echo "Starship already installed, skipping."
 fi
+# starship init below needs it on PATH in this very script run
+case ":$PATH:" in *":$JADE_BIN_DIR:"*) ;; *) PATH="$JADE_BIN_DIR:$PATH" ;; esac
 
 echo "==> Step 3: Installing Hack Nerd Font"
 FONT_DIR="$HOME/Library/Fonts"
