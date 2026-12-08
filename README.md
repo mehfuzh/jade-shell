@@ -25,7 +25,7 @@ selected theme's colors (with a little macOS sound jingle when a theme lands),
 then:
 
 1. Install **kitty** (via Homebrew cask) if missing
-2. Install the **Starship** prompt if missing
+2. Use the **Starship** prompt if it's already installed (jade-shell never installs it)
 3. Install **Hack Nerd Font** into `~/Library/Fonts` if missing
 4. Write `~/.config/kitty/kitty.conf` + `current-theme.conf` in your chosen theme
 5. Write a matching `~/.config/starship.toml` (prompt colors follow the theme)
@@ -72,9 +72,11 @@ jsh --theme osaka-jade
 You can also run the script directly without installing:
 `/opt/homebrew/bin/bash ./jade.sh`, or `./jade.sh --install` to just install `jsh`.
 
-Starship blocked in your org? Run with `--no-starship` (or `JADE_NO_STARSHIP=1`
-for the `curl | bash` path) — kitty + themes work fine without it, and
-`~/.zshrc` is left untouched.
+Starship is never installed — not even attempted. If it's already on your
+machine, jade-shell themes it and hooks it into `~/.zshrc`; if not, the
+stock zsh prompt stays, `~/.zshrc` is left untouched, and kitty + themes
+work fine. Install it yourself (e.g. `brew install starship`) and re-run
+if you want it.
 
 On a locked-down enterprise machine where Homebrew, GitHub downloads, and
 starship.rs are all blocked, run with `--offline` (or `JADE_OFFLINE=1`): no
@@ -118,23 +120,25 @@ Works with `container build/run` and `docker build/run` alike.
 
 ### Corporate machines: generate theme files entirely in a container
 
-Can't install software or write to any `bin` folder? Run the whole
-generation inside the container and only copy plain config files out:
+Can't install software or write to any `bin` folder? One command does the
+whole thing — generate inside the container, then apply the plain config
+files (no kitty, no Starship, no font, no `jsh` installed on the host):
 
 ```bash
-scripts/generate.sh osaka-jade        # → dist/osaka-jade/
-dist/osaka-jade/apply.sh              # installs with plain mkdir/cp only
+./jade.sh --portable --theme osaka-jade
 ```
 
-`scripts/generate.sh [theme] [outdir]` builds the same image, runs
-`jade.sh --theme <theme> --generate` inside it (a new headless mode:
-implies `--offline`, always renders `starship.toml` even without Starship
-present, and never installs `jsh`), and copies the finished files to
-`dist/<theme>/` on the host: `kitty.conf` + `current-theme.conf`,
-`starship.toml`, the iTerm2 dynamic profile, and the theme manifests.
-Nothing is installed on the host — the bundled `apply.sh` just copies
-those files into `~/.config`, `~/Library/Application Support/iTerm2/
-DynamicProfiles/`, and `~/.local/share/jade/themes/`.
+That's the only command — there is no second step. `--portable` builds
+the same image, runs `jade.sh --theme <theme> --generate` inside it
+(headless: implies `--offline`, always renders `starship.toml` even
+without Starship present, never installs `jsh`), and copies the finished
+files straight into your home with plain `mkdir`/`cp`:
+`~/.config/kitty/kitty.conf` + `current-theme.conf`,
+`~/.config/starship.toml`, the iTerm2 dynamic profile in
+`~/Library/Application Support/iTerm2/DynamicProfiles/`, and the theme
+manifests in `~/.local/share/jade/themes/`. Nothing is installed on the
+host. A copy of the files stays in `dist/<theme>/` — plain config files
+you can carry to another machine by hand if you ever need to.
 
 Changed your mind? `jsh --uninstall` removes `jsh`, starship, the `~/.zshrc`
 hook, `starship.toml`, the kitty config, the iTerm2 dynamic profiles, and

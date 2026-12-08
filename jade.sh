@@ -37,7 +37,7 @@ is_theme() {
   return 1
 }
 
-usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --no-starship | jsh --offline | jsh --generate | jsh --uninstall"; }
+usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --offline | jsh --generate | jsh --portable | jsh --uninstall"; }
 
 # ---------- Portable theme manifests ----------
 # Each theme can live in themes/<name>.json (flat, one pair per line, the
@@ -391,18 +391,18 @@ pick_theme() {
 }
 
     THEME="${THEME:-}"
-    NO_STARSHIP="${JADE_NO_STARSHIP:-0}"
     OFFLINE="${JADE_OFFLINE:-0}"
     GENERATE="${JADE_GENERATE:-0}"
-    # Loop over ALL args: `case "$1"` alone would ignore a --no-starship
-    # that came after --theme (e.g. `jsh --theme jade --no-starship`).
+    PORTABLE="${JADE_PORTABLE:-0}"
+    # Loop over ALL args: `case "$1"` alone would ignore a flag
+    # that came after --theme (e.g. `jsh --theme jade --offline`).
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --theme) THEME="${2:-}"; shift
           if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
-        --no-starship) NO_STARSHIP=1 ;;   # also JADE_NO_STARSHIP=1 for curl | bash
         --offline) OFFLINE=1 ;;           # also JADE_OFFLINE=1; no network at all
         --generate) GENERATE=1; OFFLINE=1 ;; # container mode: render files only, no installs
+        --portable) PORTABLE=1 ;;            # corporate mode: generate in container, apply plain files
         --install|-i) install_jsh; exit 0 ;;
         --uninstall|-u) uninstall_jsh; exit 0 ;;
         *) usage; exit 1 ;;
@@ -412,6 +412,81 @@ pick_theme() {
 
 # Generate mode is headless (container): no picker, default theme.
 if [[ "$GENERATE" == 1 && -z "$THEME" ]]; then THEME=osaka-jade; fi
+
+# Portable mode: the ONE way for locked-down corporate machines. The
+# entire run happens inside a container (Apple `container` CLI or Docker),
+# then the finished plain config files are copied into $HOME with
+# mkdir/cp only. No kitty, no Starship, no font, no jsh on the host.
+# Needs the repo checkout (container/ + themes/).
+if [[ "$PORTABLE" == 1 ]]; then
+  [[ -n "$THEME" ]] || THEME=osaka-jade
+  if [[ ! -f "$JADE_SCRIPT_DIR/container/Containerfile" ]]; then
+    echo "--portable needs the repo checkout (container/Containerfile not found next to jade.sh)." >&2
+    echo "Clone https://github.com/mehfuzh/jade-shell and run: ./jade.sh --portable --theme $THEME" >&2
+    exit 1
+  fi
+
+  PORT_RUNTIME=""
+  if command -v container >/dev/null 2>&1; then
+    # Same probe as scripts/container.sh: never sudo — the apiserver is
+    # a per-user launchd agent.
+    if ! container build --help >/dev/null 2>&1; then
+      echo "==> Apple container services not running — starting them"
+      container system start
+    fi
+    if container build --help >/dev/null 2>&1; then PORT_RUNTIME=container; fi
+  fi
+  if [[ -z "$PORT_RUNTIME" ]] && command -v docker >/dev/null 2>&1; then
+    PORT_RUNTIME=docker
+  fi
+  if [[ -z "$PORT_RUNTIME" ]]; then
+    echo "No container runtime found (need Apple 'container' or docker)" >&2
+    exit 1
+  fi
+
+  OUT="$JADE_SCRIPT_DIR/dist/$THEME"
+  mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
+
+  echo "==> Building jade-shell image with $PORT_RUNTIME"
+  (cd "$JADE_SCRIPT_DIR" && "$PORT_RUNTIME" build -t jade-shell -f container/Containerfile .)
+
+  echo "==> Generating theme '$THEME' inside the container"
+  "$PORT_RUNTIME" run --rm \
+    -e JADE_THEME="$THEME" \
+    --volume "$OUT:/out" \
+    jade-shell \
+    bash -c '
+      set -euo pipefail
+      export HOME=/gen
+      mkdir -p "$HOME"
+      bash jade.sh --theme "$JADE_THEME" --generate
+      cp -R "$HOME/.config" /out/
+      cp -R "$HOME/Library" /out/
+      mkdir -p /out/themes
+      cp /jade/themes/*.json /out/themes/
+    '
+
+  echo "==> Applying generated files (plain mkdir/cp — nothing installed)"
+  mkdir -p "$HOME/.config/kitty"
+  cp "$OUT/.config/kitty/kitty.conf" "$OUT/.config/kitty/current-theme.conf" "$HOME/.config/kitty/"
+  cp "$OUT/.config/starship.toml" "$HOME/.config/"
+  mkdir -p "$HOME/Library/Application Support/iTerm2/DynamicProfiles"
+  cp "$OUT/Library/Application Support/iTerm2/DynamicProfiles/"*.json \
+     "$HOME/Library/Application Support/iTerm2/DynamicProfiles/"
+  mkdir -p "$HOME/.local/share/jade/themes"
+  cp "$OUT/themes/"*.json "$HOME/.local/share/jade/themes/"
+  if command -v starship >/dev/null 2>&1; then
+    if ! grep -q 'starship init' "$HOME/.zshrc" 2>/dev/null; then
+      printf '\n# Starship prompt\neval "$(starship init zsh)"\n' >> "$HOME/.zshrc"
+      echo "==> Starship hook added to ~/.zshrc"
+    fi
+  else
+    echo "    Starship not installed — starship.toml is in place for when it is."
+  fi
+  echo "==> Done ($THEME). Reopen iTerm2 / restart kitty to see the theme."
+  echo "    A copy of the plain config files is kept in $OUT"
+  exit 0
+fi
 
 # Per-theme values: fg bg cursor url selfg selbg c0..c15 + starship colors
 # Prefers a portable manifest (themes/<name>.json) over the embedded
@@ -522,40 +597,19 @@ else
   echo "kitty already installed, skipping."
 fi
 
-if [[ "$NO_STARSHIP" == 1 ]]; then
-  echo "==> Step 2: Skipping Starship (--no-starship)"
-  HAS_STARSHIP=0
-elif command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; then
+# Starship is NEVER installed by jade-shell — no brew, no downloads.
+# It's used only if it's already on the machine; otherwise the stock
+# zsh prompt stays and the theme still applies to kitty/iTerm2.
+if command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; then
   echo "==> Step 2: Starship already installed, skipping."
   HAS_STARSHIP=1
 elif [[ "$OFFLINE" == 1 ]]; then
   echo "==> Step 2: Offline mode — skipping Starship install"
   HAS_STARSHIP=0
 else
-  echo "==> Step 2: Installing Starship prompt"
-  # Prefer Homebrew so the install is brew-owned and easy to remove with
-  # `brew uninstall starship`. Only if brew can't (missing, blocked, or
-  # non-arm/x86 bottle absent) fall back to the official installer into
-  # ~/.local/bin — never the default /usr/local/bin, which needs sudo on
-  # locked-down corporate machines. Give up gracefully — Starship is
-  # optional: kitty + themes work fine without it.
+  echo "==> Step 2: Starship not installed — skipping (never installed by jade-shell)."
+  echo "    Want it? Install it yourself (e.g. brew install starship) and re-run."
   HAS_STARSHIP=0
-  if brew install starship 2>/dev/null \
-       && command -v starship >/dev/null 2>&1; then
-    HAS_STARSHIP=1
-    echo "    Installed Starship via Homebrew."
-  else
-    echo "    Homebrew unavailable or blocked — trying starship.rs installer."
-    mkdir -p "$JADE_BIN_DIR"
-    if curl -fsSL --connect-timeout 10 https://starship.rs/install.sh \
-         | sh -s -- --yes --bin-dir "$JADE_BIN_DIR" 2>/dev/null \
-       && { command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; }; then
-      HAS_STARSHIP=1
-    else
-      echo "    Could not install Starship (network policy?) — continuing without it."
-      echo "    Your prompt stays the stock zsh one; kitty + themes are unaffected."
-    fi
-  fi
 fi
 if [[ "$HAS_STARSHIP" == 1 ]]; then
   # starship init below needs it on PATH in this very script run
