@@ -1,0 +1,19 @@
+{
+  "name": "osaka-jade",
+  "description": "craftzdog / Omarchy Osaka Jade",
+  "background": "#111c18",
+  "foreground": "#c1c497",
+  "cursor": "#d7c995",
+  "selection_background": "#23372b",
+  "selection_foreground": "#f6f5dd",
+  "url": "#2dd5b7",
+  "ansi": ["#23372b", "#ff5345", "#549e6a", "#459451", "#509475", "#d2689c", "#2dd5b7", "#f6f5dd", "#53685b", "#db9f9c", "#63b07a", "#e5c736", "#acd4cf", "#75bbb3", "#8cd3cb", "#9eebb3"],
+  "starship": {
+    "dir": "#509475",
+    "ok": "#549e6a",
+    "err": "#ff5345",
+    "branch": "#d2689c",
+    "git": "#ff5345",
+    "duration": "#e5c736"
+  }
+}

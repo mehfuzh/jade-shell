@@ -37,7 +37,7 @@ is_theme() {
   return 1
 }
 
-usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --no-starship | jsh --offline | jsh --uninstall"; }
+usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --no-starship | jsh --offline | jsh --generate | jsh --uninstall"; }
 
 # ---------- Portable theme manifests ----------
 # Each theme can live in themes/<name>.json (flat, one pair per line, the
@@ -48,9 +48,13 @@ usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --ins
 # Share dir for manifests copied by --install (curl | bash installs).
 JADE_SHARE_DIR="$HOME/.local/share/jade"
 
+# Real directory of this script. `${0%/*}` breaks when invoked as
+# `bash jade.sh` ($0 has no slash), so resolve it with dirname instead.
+JADE_SCRIPT_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo .)"
+
 themes_dir() { # theme -> dir holding its manifest, or fail
   local d
-  for d in "${0%/*}/themes" "$JADE_SHARE_DIR/themes"; do
+  for d in "$JADE_SCRIPT_DIR/themes" "$JADE_SHARE_DIR/themes"; do
     [[ -f "$d/$1.json" ]] && { echo "$d"; return 0; }
   done
   return 1
@@ -96,7 +100,7 @@ iterm_rgb() { # #rrggbb -> iTerm component JSON
 }
 
 write_iterm2() { # current palette -> iTerm2 dynamic profile
-  local dir="$HOME/Library/Application Support/iTerm2/DynamicProfiles" f i
+  local dir="$HOME/Library/Application Support/iTerm2/DynamicProfiles" f i cv
   mkdir -p "$dir"
   f="$dir/jade-shell-$THEME.json"
   {
@@ -110,7 +114,8 @@ write_iterm2() { # current palette -> iTerm2 dynamic profile
     printf '    "Selected Text Color" : %s,\n' "$(iterm_rgb "$SELF")"
     printf '    "Selection Color" : %s,\n' "$(iterm_rgb "$SELBG")"
     for ((i = 0; i <= 15; i++)); do
-      printf '    "Ansi %d Color" : %s%s\n' "$i" "$(iterm_rgb "$(eval "echo \\\$C$i")")" \
+      cv="C$i"
+      printf '    "Ansi %d Color" : %s%s\n' "$i" "$(iterm_rgb "${!cv}")" \
         "$([[ $i -eq 15 ]] && printf '' || printf ',')"
     done
     printf '  } ]\n}\n'
@@ -132,17 +137,18 @@ JADE_BIN_DIR="$HOME/.local/bin"
 install_jsh() {
   local dst_dir="$JADE_BIN_DIR"
   local dst="$dst_dir/jsh"
-  [[ -f "$dst" && "$(head -c 400 "$dst" 2>/dev/null)" == *"[jade-shell]"* ]] \
+  [[ -f "$dst" ]] && grep -q '\[jade-shell\] installed' "$dst" 2>/dev/null \
     && { echo "==> jsh already installed at $dst"; return 0; }
   mkdir -p "$dst_dir"
   # Ship the portable theme manifests alongside the script, so the
   # installed `jsh` renders themes from ~/.local/share/jade/themes/.
-  if [[ -d "${0%/*}/themes" ]]; then
+  if [[ -d "$JADE_SCRIPT_DIR/themes" ]]; then
     mkdir -p "$JADE_SHARE_DIR/themes"
-    cp "${0%/*}"/themes/*.json "$JADE_SHARE_DIR/themes/" 2>/dev/null || true
+    cp "$JADE_SCRIPT_DIR"/themes/*.json "$JADE_SHARE_DIR/themes/" 2>/dev/null || true
   fi
   if [[ -f "$0" && "$0" != "bash" ]]; then
-    cp "$0" "$dst"
+    # Running as the installed jsh itself? Nothing to copy.
+    [[ "$0" -ef "$dst" ]] || cp "$0" "$dst"
   else
     echo "==> Installing jsh from $JADE_URL"
     curl -fsSL "$JADE_URL" -o "$dst" || { echo "download failed" >&2; return 1; }
@@ -174,8 +180,12 @@ uninstall_jsh() {
     sb="$(command -v starship)"
     if [[ "$sb" == "$JADE_BIN_DIR/starship" || "$sb" == /usr/local/bin/starship \
           || "$sb" == /opt/homebrew/bin/starship ]]; then
-      echo "--> Removing starship ($sb)"
-      rm -f "$sb" 2>/dev/null || true
+      if rm -f "$sb" 2>/dev/null && [[ ! -e "$sb" ]]; then
+        echo "--> Removed starship ($sb)"
+      else
+        echo "--> starship at $sb could not be removed (root-owned?)"
+        echo "    Leaving it. Remove it yourself with: sudo rm $sb"
+      fi
     else
       echo "--> starship found at $sb — not ours, leaving it"
     fi
@@ -383,6 +393,7 @@ pick_theme() {
     THEME="${THEME:-}"
     NO_STARSHIP="${JADE_NO_STARSHIP:-0}"
     OFFLINE="${JADE_OFFLINE:-0}"
+    GENERATE="${JADE_GENERATE:-0}"
     # Loop over ALL args: `case "$1"` alone would ignore a --no-starship
     # that came after --theme (e.g. `jsh --theme jade --no-starship`).
     while [[ $# -gt 0 ]]; do
@@ -391,12 +402,16 @@ pick_theme() {
           if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
         --no-starship) NO_STARSHIP=1 ;;   # also JADE_NO_STARSHIP=1 for curl | bash
         --offline) OFFLINE=1 ;;           # also JADE_OFFLINE=1; no network at all
+        --generate) GENERATE=1; OFFLINE=1 ;; # container mode: render files only, no installs
         --install|-i) install_jsh; exit 0 ;;
         --uninstall|-u) uninstall_jsh; exit 0 ;;
         *) usage; exit 1 ;;
       esac
       shift
     done
+
+# Generate mode is headless (container): no picker, default theme.
+if [[ "$GENERATE" == 1 && -z "$THEME" ]]; then THEME=osaka-jade; fi
 
 # Per-theme values: fg bg cursor url selfg selbg c0..c15 + starship colors
 # Prefers a portable manifest (themes/<name>.json) over the embedded
@@ -513,6 +528,9 @@ if [[ "$NO_STARSHIP" == 1 ]]; then
 elif command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; then
   echo "==> Step 2: Starship already installed, skipping."
   HAS_STARSHIP=1
+elif [[ "$OFFLINE" == 1 ]]; then
+  echo "==> Step 2: Offline mode — skipping Starship install"
+  HAS_STARSHIP=0
 else
   echo "==> Step 2: Installing Starship prompt"
   # Prefer Homebrew so the install is brew-owned and easy to remove with
@@ -637,7 +655,7 @@ THEMECONF
 
 write_iterm2
 
-if [[ "$HAS_STARSHIP" == 0 ]]; then
+if [[ "$HAS_STARSHIP" == 0 && "$GENERATE" != 1 ]]; then
   echo "==> Skipping Starship config (no Starship) ($THEME)"
 else
 mkdir -p "$HOME/.config"
@@ -723,7 +741,7 @@ fi
 if [[ -n "$THEME" ]]; then
       # Direct --theme mode: apply once and finish
       apply_theme
-      install_jsh || true
+      [[ "$GENERATE" == 1 ]] || install_jsh || true
     else
   # One picker: arrows preview live (OSC colors, no tty races), Enter or q
   # writes the config files once and closes.
@@ -733,5 +751,5 @@ if [[ -n "$THEME" ]]; then
       apply_theme >>/tmp/jade-apply.log 2>&1 || true
         echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
       fi
-          install_jsh || true
+          [[ "$GENERATE" == 1 ]] || install_jsh || true
       fi

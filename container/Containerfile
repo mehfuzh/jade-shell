@@ -1,0 +1,22 @@
+# jade-shell containerized smoke test.
+# Buildable with Apple's `container` CLI or Docker. kitty/Starship/font
+# installs are meaningless in a headless Linux image, so the test runs
+# `jade.sh --offline`, which writes every theme config without touching
+# the network — exactly what we want to verify.
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends bash python3 \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /jade
+COPY jade.sh ./
+COPY themes/ ./themes/
+COPY scripts/container-test.sh ./scripts/
+
+# Throwaway HOME inside the image; nothing outside is touched.
+ENV HOME=/root
+RUN bash scripts/container-test.sh
+
+# Re-run on demand: container run --rm jade-shell
+CMD ["bash", "scripts/container-test.sh"]

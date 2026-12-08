@@ -82,9 +82,63 @@ network installs are attempted at all — kitty, Starship, and the font are
 skipped, and the theme config files are still written so they apply whenever
 those tools exist.
 
+## Portable theme manifests
+
+Themes live as small JSON manifests in `themes/<name>.json`, so a theme
+isn't tied to kitty — jade.sh renders the same manifest into
+`kitty.conf`/`current-theme.conf`, `starship.toml`, and an iTerm2 dynamic
+profile (`~/Library/Application Support/iTerm2/DynamicProfiles/`, which
+iTerm2 loads automatically as the color preset `jade-shell — <theme>`).
+Manifests are parsed with plain `sed` (no `jq` needed). If a manifest is
+missing or incomplete, jade.sh falls back to its built-in palettes, so
+`--theme`, `--offline`, and the picker behave exactly as before.
+
+Standard keys: `name`, `description`, `background`, `foreground`,
+`cursor`, `selection_background`, `selection_foreground`, `url`, `ansi`
+(16 hex colors, indices 0–15), and `starship`: `dir`, `ok`, `err`,
+`branch`, `git`, `duration`. See `themes/osaka-jade.json` for the
+reference example.
+
+## Containerized
+
+`jade.sh` is containerizable for a clean, throwaway smoke test — Apple's
+Containerization CLI if you have it, Docker otherwise:
+
+```bash
+scripts/container.sh            # builds container/Containerfile and runs the test
+```
+
+The image (`container/Containerfile`, `debian:bookworm-slim`) copies in
+`jade.sh` + `themes/` and runs `scripts/container-test.sh` against a
+throwaway `HOME=/root`: it applies `osaka-jade` and the embedded-palette
+fallback with `--offline` (no network, no kitty/Starship/font installs) and
+asserts the written kitty config, the iTerm2 dynamic profile, the shipped
+manifests, and the installed `jsh` — failing the build if anything's off.
+Works with `container build/run` and `docker build/run` alike.
+
+### Corporate machines: generate theme files entirely in a container
+
+Can't install software or write to any `bin` folder? Run the whole
+generation inside the container and only copy plain config files out:
+
+```bash
+scripts/generate.sh osaka-jade        # → dist/osaka-jade/
+dist/osaka-jade/apply.sh              # installs with plain mkdir/cp only
+```
+
+`scripts/generate.sh [theme] [outdir]` builds the same image, runs
+`jade.sh --theme <theme> --generate` inside it (a new headless mode:
+implies `--offline`, always renders `starship.toml` even without Starship
+present, and never installs `jsh`), and copies the finished files to
+`dist/<theme>/` on the host: `kitty.conf` + `current-theme.conf`,
+`starship.toml`, the iTerm2 dynamic profile, and the theme manifests.
+Nothing is installed on the host — the bundled `apply.sh` just copies
+those files into `~/.config`, `~/Library/Application Support/iTerm2/
+DynamicProfiles/`, and `~/.local/share/jade/themes/`.
+
 Changed your mind? `jsh --uninstall` removes `jsh`, starship, the `~/.zshrc`
-hook, `starship.toml`, and the kitty config it wrote (kitty.app and the font
-stay).
+hook, `starship.toml`, the kitty config, the iTerm2 dynamic profiles, and
+the copied manifests (kitty.app and the font stay).
 
 Then launch kitty:
 
