@@ -32,7 +32,7 @@ is_theme() {
   return 1
 }
 
-usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install"; }
+usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --no-starship | jsh --uninstall"; }
 
 # ---------- Self-install as `jsh` ----------
 # Works from a file (`./jade.sh --install`) or from a curl pipe
@@ -64,6 +64,55 @@ install_jsh() {
     *) echo "    Add it to your PATH:  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc" ;;
   esac
   hash -r 2>/dev/null || true
+}
+
+# ---------- Uninstall ----------
+# Undoes what --install / apply_theme did: removes jsh and starship from
+# ~/.local/bin, the starship hook from ~/.zshrc, starship.toml, and the
+# kitty config jade.sh wrote. Never touches anything it didn't create.
+uninstall_jsh() {
+  local rc="$HOME/.zshrc" tmp
+  echo "==> Uninstalling jade-shell"
+
+  echo "--> Removing jsh"
+  rm -f "$JADE_BIN_DIR/jsh"
+
+  if command -v starship >/dev/null 2>&1; then
+    local sb
+    sb="$(command -v starship)"
+    if [[ "$sb" == "$JADE_BIN_DIR/starship" || "$sb" == /usr/local/bin/starship \
+          || "$sb" == /opt/homebrew/bin/starship ]]; then
+      echo "--> Removing starship ($sb)"
+      rm -f "$sb" 2>/dev/null || true
+    else
+      echo "--> starship found at $sb — not ours, leaving it"
+    fi
+  else
+    echo "--> starship not found"
+  fi
+
+  echo "--> Removing starship hook from ~/.zshrc"
+  if [[ -f "$rc" ]] && grep -q 'starship init' "$rc"; then
+    tmp="$(mktemp)"
+    grep -v -e 'starship init' -e '^# Starship prompt$' "$rc" > "$tmp" || true
+    # drop a trailing blank line left behind, if any
+    printf '%s\n' "$(cat "$tmp")" > "$tmp"
+    mv "$tmp" "$rc"
+  else
+    echo "    No starship hook in ~/.zshrc — skipping."
+  fi
+
+  echo "--> Removing starship.toml"
+  rm -f "$HOME/.config/starship.toml"
+
+  echo "--> Removing kitty config written by jade-shell"
+  rm -f "$HOME/.config/kitty/current-theme.conf"
+  rm -f "$HOME/.config/kitty/kitty.conf"
+  # only rmdir if empty: never delete a kitty dir with user files in it
+  rmdir "$HOME/.config/kitty" 2>/dev/null || true
+
+  echo "==> Uninstalled. (kitty.app itself and Hack Nerd Font were left alone;"
+  echo "    remove them with: brew uninstall --cask kitty && rm ~/Library/Fonts/HackNerd* )"
 }
 
   # ---------- Retro welcome screen ----------
@@ -234,13 +283,20 @@ pick_theme() {
 }
 
     THEME="${THEME:-}"
-    if [[ $# -gt 0 ]]; then
+    NO_STARSHIP="${JADE_NO_STARSHIP:-0}"
+    # Loop over ALL args: `case "$1"` alone would ignore a --no-starship
+    # that came after --theme (e.g. `jsh --theme jade --no-starship`).
+    while [[ $# -gt 0 ]]; do
       case "$1" in
-        --theme) THEME="${2:-}"; if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
+        --theme) THEME="${2:-}"; shift
+          if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
+        --no-starship) NO_STARSHIP=1 ;;   # also JADE_NO_STARSHIP=1 for curl | bash
         --install|-i) install_jsh; exit 0 ;;
+        --uninstall|-u) uninstall_jsh; exit 0 ;;
         *) usage; exit 1 ;;
       esac
-    fi
+      shift
+    done
 
 # Per-theme values: fg bg cursor url selfg selbg c0..c15 + starship colors
 theme_palette() {
@@ -336,18 +392,37 @@ else
   echo "kitty already installed, skipping."
 fi
 
-echo "==> Step 2: Installing Starship prompt"
-if ! command -v starship >/dev/null 2>&1 && [ ! -x "$JADE_BIN_DIR/starship" ]; then
-  # Install into ~/.local/bin, not the default /usr/local/bin, which needs
-  # sudo on locked-down corporate machines.
-  mkdir -p "$JADE_BIN_DIR"
-  curl -sS https://starship.rs/install.sh \
-    | sh -s -- --yes --bin-dir "$JADE_BIN_DIR"
+if [[ "$NO_STARSHIP" == 1 ]]; then
+  echo "==> Step 2: Skipping Starship (--no-starship)"
+  HAS_STARSHIP=0
+elif command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; then
+  echo "==> Step 2: Starship already installed, skipping."
+  HAS_STARSHIP=1
 else
-  echo "Starship already installed, skipping."
+  echo "==> Step 2: Installing Starship prompt"
+  # Install into ~/.local/bin, not the default /usr/local/bin, which needs
+  # sudo on locked-down corporate machines. If the download is blocked
+  # (some orgs), fall back to Homebrew, and give up gracefully — Starship
+  # is optional: kitty + themes work fine without it.
+  HAS_STARSHIP=0
+  mkdir -p "$JADE_BIN_DIR"
+  if curl -fsSL --connect-timeout 10 https://starship.rs/install.sh \
+       | sh -s -- --yes --bin-dir "$JADE_BIN_DIR" 2>/dev/null \
+     && { command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; }; then
+    HAS_STARSHIP=1
+  elif brew install starship 2>/dev/null \
+       && command -v starship >/dev/null 2>&1; then
+    HAS_STARSHIP=1
+    echo "    Installed Starship via Homebrew."
+  else
+    echo "    Could not install Starship (network policy?) — continuing without it."
+    echo "    Your prompt stays the stock zsh one; kitty + themes are unaffected."
+  fi
 fi
-# starship init below needs it on PATH in this very script run
-case ":$PATH:" in *":$JADE_BIN_DIR:"*) ;; *) PATH="$JADE_BIN_DIR:$PATH" ;; esac
+if [[ "$HAS_STARSHIP" == 1 ]]; then
+  # starship init below needs it on PATH in this very script run
+  case ":$PATH:" in *":$JADE_BIN_DIR:"*) ;; *) PATH="$JADE_BIN_DIR:$PATH" ;; esac
+fi
 
 echo "==> Step 3: Installing Hack Nerd Font"
 FONT_DIR="$HOME/Library/Fonts"
@@ -363,8 +438,12 @@ fi
 echo "==> Step 4: Hooking Starship into zsh"
 SHELL_RC="$HOME/.zshrc"
 touch "$SHELL_RC"
-if ! grep -q 'starship init' "$SHELL_RC"; then
-  printf '\n# Starship prompt\neval "$(starship init zsh)"\n' >> "$SHELL_RC"
+if [[ "$HAS_STARSHIP" == 1 ]]; then
+  if ! grep -q 'starship init' "$SHELL_RC"; then
+    printf '\n# Starship prompt\neval "$(starship init zsh)"\n' >> "$SHELL_RC"
+  fi
+else
+  echo "    Starship unavailable — leaving ~/.zshrc untouched (no hook)."
 fi
 
   apply_theme() {
@@ -429,8 +508,11 @@ color7  $C7
 color15 $C15
 THEMECONF
 
-echo "==> Writing Starship config ($THEME)"
+if [[ "$HAS_STARSHIP" == 0 ]]; then
+  echo "==> Skipping Starship config (no Starship) ($THEME)"
+else
 mkdir -p "$HOME/.config"
+echo "==> Writing Starship config ($THEME)"
 cat > "$HOME/.config/starship.toml" <<TOML
 # $THEME Starship theme
 format = """
@@ -476,6 +558,7 @@ format = "took [\$duration](bold $(hex2rgb "$STIME")) "
 [line_break]
 disabled = true
 TOML
+fi
 
 echo "==> Syncing to running kitty"
 KITTY_BIN=""

@@ -72,6 +72,14 @@ jsh --theme osaka-jade
 You can also run the script directly without installing:
 `/opt/homebrew/bin/bash ./jade.sh`, or `./jade.sh --install` to just install `jsh`.
 
+Starship blocked in your org? Run with `--no-starship` (or `JADE_NO_STARSHIP=1`
+for the `curl | bash` path) — kitty + themes work fine without it, and
+`~/.zshrc` is left untouched.
+
+Changed your mind? `jsh --uninstall` removes `jsh`, starship, the `~/.zshrc`
+hook, `starship.toml`, and the kitty config it wrote (kitty.app and the font
+stay).
+
 Then launch kitty:
 
 ```bash
