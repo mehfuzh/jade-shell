@@ -76,6 +76,12 @@ Starship blocked in your org? Run with `--no-starship` (or `JADE_NO_STARSHIP=1`
 for the `curl | bash` path) — kitty + themes work fine without it, and
 `~/.zshrc` is left untouched.
 
+On a locked-down enterprise machine where Homebrew, GitHub downloads, and
+starship.rs are all blocked, run with `--offline` (or `JADE_OFFLINE=1`): no
+network installs are attempted at all — kitty, Starship, and the font are
+skipped, and the theme config files are still written so they apply whenever
+those tools exist.
+
 Changed your mind? `jsh --uninstall` removes `jsh`, starship, the `~/.zshrc`
 hook, `starship.toml`, and the kitty config it wrote (kitty.app and the font
 stay).

@@ -32,7 +32,7 @@ is_theme() {
   return 1
 }
 
-usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --no-starship | jsh --uninstall"; }
+usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --no-starship | jsh --offline | jsh --uninstall"; }
 
 # ---------- Self-install as `jsh` ----------
 # Works from a file (`./jade.sh --install`) or from a curl pipe
@@ -284,6 +284,7 @@ pick_theme() {
 
     THEME="${THEME:-}"
     NO_STARSHIP="${JADE_NO_STARSHIP:-0}"
+    OFFLINE="${JADE_OFFLINE:-0}"
     # Loop over ALL args: `case "$1"` alone would ignore a --no-starship
     # that came after --theme (e.g. `jsh --theme jade --no-starship`).
     while [[ $# -gt 0 ]]; do
@@ -291,6 +292,7 @@ pick_theme() {
         --theme) THEME="${2:-}"; shift
           if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
         --no-starship) NO_STARSHIP=1 ;;   # also JADE_NO_STARSHIP=1 for curl | bash
+        --offline) OFFLINE=1 ;;           # also JADE_OFFLINE=1; no network at all
         --install|-i) install_jsh; exit 0 ;;
         --uninstall|-u) uninstall_jsh; exit 0 ;;
         *) usage; exit 1 ;;
@@ -386,8 +388,15 @@ theme_palette() {
   welcome
 
   echo "==> Step 1: Installing kitty terminal"
-if ! command -v kitty >/dev/null 2>&1 && [ ! -d /Applications/kitty.app ]; then
-  brew install --cask kitty
+if [[ "$OFFLINE" == 1 ]]; then
+  echo "==> Step 1: Offline mode — skipping kitty install"
+  if ! command -v kitty >/dev/null 2>&1 && [ ! -d /Applications/kitty.app ]; then
+    echo "    kitty not found; theme will apply when it's installed."
+  fi
+elif ! command -v kitty >/dev/null 2>&1 && [ ! -d /Applications/kitty.app ]; then
+  # Enterprise machines may block Homebrew or its downloads: never fail hard.
+  brew install --cask kitty \
+    || echo "    Could not install kitty (network/security policy?) — continuing anyway."
 else
   echo "kitty already installed, skipping."
 fi
@@ -426,10 +435,17 @@ fi
 
 echo "==> Step 3: Installing Hack Nerd Font"
 FONT_DIR="$HOME/Library/Fonts"
-if ! ls "$FONT_DIR"/HackNerd* >/dev/null 2>&1; then
-  curl -sL -o /tmp/hack.zip \
-    "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/Hack.zip"
-  unzip -o /tmp/hack.zip -d "$FONT_DIR" -x "*Windows*" "*LICENSE*" >/dev/null
+if [[ "$OFFLINE" == 1 ]]; then
+  echo "==> Step 3: Offline mode — skipping font download"
+elif ! ls "$FONT_DIR"/HackNerd* >/dev/null 2>&1; then
+  # Fail soft: a blocked GitHub download shouldn't abort the whole run.
+  if curl -sL --connect-timeout 10 -o /tmp/hack.zip \
+       "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/Hack.zip" \
+     && unzip -o /tmp/hack.zip -d "$FONT_DIR" -x "*Windows*" "*LICENSE*" >/dev/null; then
+    echo "Hack Nerd Font installed."
+  else
+    echo "    Could not download the font (network/security policy?) — kitty will fall back to a default font."
+  fi
   rm -f /tmp/hack.zip
 else
   echo "Hack Nerd Font already installed, skipping."
