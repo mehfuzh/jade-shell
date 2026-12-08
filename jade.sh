@@ -6,20 +6,23 @@ set -euo pipefail
 
 # ---------- Theme definitions ----------
   THEME_LIST=(github-dark dracula gruvbox-dark tokyo-night catppuccin-latte catppuccin-frappe catppuccin-macchiato catppuccin-mocha osaka jade osaka-jade retropc)
-  declare -A THEME_DESC=(
-    [github-dark]="GitHub's dark palette"
-  [dracula]="Classic purple/pink"
-  [gruvbox-dark]="Warm retro groove"
-  [tokyo-night]="Cool neon blues"
-  [catppuccin-latte]="Light pastel"
-  [catppuccin-frappe]="Muted mocha"
-  [catppuccin-macchiato]="Balanced latte"
-  [catppuccin-mocha]="Deep dark roast"
-  [osaka]="Tokyo Night Osaka"
-  [jade]="Calm greens"
-    [osaka-jade]="craftzdog / Omarchy Osaka Jade"
-    [retropc]="Omarchy RetroPC amber phosphor"
-  )
+
+theme_desc() {
+  case "$1" in
+    github-dark)        echo "GitHub's dark palette" ;;
+    dracula)            echo "Classic purple/pink" ;;
+    gruvbox-dark)       echo "Warm retro groove" ;;
+    tokyo-night)        echo "Cool neon blues" ;;
+    catppuccin-latte)   echo "Light pastel" ;;
+    catppuccin-frappe)  echo "Muted mocha" ;;
+    catppuccin-macchiato) echo "Balanced latte" ;;
+    catppuccin-mocha)   echo "Deep dark roast" ;;
+    osaka)              echo "Tokyo Night Osaka" ;;
+    jade)               echo "Calm greens" ;;
+    osaka-jade)         echo "craftzdog / Omarchy Osaka Jade" ;;
+    retropc)            echo "Omarchy RetroPC amber phosphor" ;;
+  esac
+}
 
 is_theme() {
   local t
@@ -37,7 +40,8 @@ usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --ins
 # script on disk, so download it. Idempotent.
 JADE_URL="https://raw.githubusercontent.com/mehfuzh/jade-shell/main/jade.sh"
 install_jsh() {
-  local dst_dir="$HOME/.local/bin" dst="$dst_dir/jsh"
+  local dst_dir="$HOME/.local/bin"
+  local dst="$dst_dir/jsh"
   [[ -f "$dst" && "$(head -c 400 "$dst" 2>/dev/null)" == *"[jade-shell]"* ]] \
     && { echo "==> jsh already installed at $dst"; return 0; }
   mkdir -p "$dst_dir"
@@ -149,7 +153,7 @@ pick_theme() {
   if [[ ! -t 0 || ! -t 1 ]]; then
     echo "Choose a theme:"
     for ((i = 0; i < n; i++)); do
-      printf '  %d) %-18s %s\n' "$((i + 1))" "${THEME_LIST[i]}" "${THEME_DESC[${THEME_LIST[i]}]}"
+      printf '  %d) %-18s %s\n' "$((i + 1))" "${THEME_LIST[i]}" "$(theme_desc "${THEME_LIST[i]}")"
     done
       REPLY=""
       if { exec 3</dev/tty; } 2>/dev/null; then
@@ -186,7 +190,7 @@ pick_theme() {
   while :; do
     for ((i = 0; i < n; i++)); do
       name="${THEME_LIST[i]}"
-      printf -v label '%-18s %s' "$name" "${THEME_DESC[$name]}"
+      printf -v label '%-18s %s' "$name" "$(theme_desc "$name")"
       if (( i == sel )); then
         printf '\033[2K  \033[1;32m❯ %s\033[0m\n' "$label"
       else
@@ -197,10 +201,14 @@ pick_theme() {
     if [[ "$key" == $'\x1b' ]]; then
       # Drain the rest of the escape sequence (ESC [ A or ESC O A, plus
       # parameter bytes like 1;5A). A bare Esc times out and stays Esc.
-      while IFS= read -rn1 -t 0.05 c; do
+      # bash 3.2 has no fractional `read -t`, so use the tty's own
+      # inter-byte timer (stty time is in deciseconds) instead.
+      stty min 0 time 1 2>/dev/null || true
+      while IFS= read -rn1 c; do
         key+="$c"
         [[ "$c" == [A-Za-z~] && "$c" != [OO] ]] && break
       done
+      stty min 1 time 0 2>/dev/null || true
     fi
     case "$key" in
         $'\x1b[A'|$'\x1bOA'|$'\x1b[1;'*A|k)
