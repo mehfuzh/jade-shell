@@ -37,7 +37,7 @@ is_theme() {
   return 1
 }
 
-usage() { local IFS='|'; echo "Usage: jsh [--theme ${THEME_LIST[*]}] | jsh --install | jsh --offline | jsh --generate | jsh --portable | jsh --uninstall"; }
+usage() { local IFS='|'; echo "Usage: jade.sh [--theme ${THEME_LIST[*]}] [--out DIR] [--offline|--generate|--portable] | --install | --uninstall"; }
 
 # ---------- Portable theme manifests ----------
 # Each theme can live in themes/<name>.json (flat, one pair per line, the
@@ -169,7 +169,9 @@ uninstall_jsh() {
   echo "--> Removing jsh"
   rm -f "$JADE_BIN_DIR/jsh"
 
-  if command -v starship >/dev/null 2>&1; then
+  if [[ -n "$OUT_DIR" ]]; then
+    :   # --out only cleans that folder, never the real Starship
+  elif command -v starship >/dev/null 2>&1; then
     local sb
     sb="$(command -v starship)"
     if [[ "$sb" == "$JADE_BIN_DIR/starship" || "$sb" == /usr/local/bin/starship \
@@ -394,6 +396,8 @@ pick_theme() {
     OFFLINE="${JADE_OFFLINE:-0}"
     GENERATE="${JADE_GENERATE:-0}"
     PORTABLE="${JADE_PORTABLE:-0}"
+    OUT_DIR=""
+    ACTION=""
     # Loop over ALL args: `case "$1"` alone would ignore a flag
     # that came after --theme (e.g. `jsh --theme jade --offline`).
     while [[ $# -gt 0 ]]; do
@@ -403,12 +407,28 @@ pick_theme() {
         --offline) OFFLINE=1 ;;           # also JADE_OFFLINE=1; no network at all
         --generate) GENERATE=1; OFFLINE=1 ;; # container mode: render files only, no installs
         --portable) PORTABLE=1 ;;            # the default; overrides --offline
-        --install|-i) install_jsh; exit 0 ;;
-        --uninstall|-u) uninstall_jsh; exit 0 ;;
+        --out) OUT_DIR="${2:-}"; shift       # write files here instead of $HOME
+          case "$OUT_DIR" in ""|-*) usage; exit 1 ;; esac ;;
+        --install|-i) ACTION=install_jsh ;;     # run after parsing, so --out
+        --uninstall|-u) ACTION=uninstall_jsh ;; # applies in any position
         *) usage; exit 1 ;;
       esac
       shift
     done
+
+# --out: everything below writes to $HOME, so point it at the folder. Renders
+# directly (no container, no live recolor, no .zshrc edit), so it works in any
+# sandbox; add --portable to go through the container as well.
+if [[ -n "$OUT_DIR" ]]; then
+  mkdir -p "$OUT_DIR"
+  OUT_DIR="$(cd "$OUT_DIR" && pwd)"
+  export HOME="$OUT_DIR"
+  JADE_BIN_DIR="$HOME/.local/bin"
+  JADE_SHARE_DIR="$HOME/.local/share/jade"
+  if [[ "$PORTABLE" != 1 ]]; then GENERATE=1; OFFLINE=1; fi
+fi
+
+if [[ -n "$ACTION" ]]; then "$ACTION"; exit; fi
 
 # Container mode is the default. --offline and --generate render directly
 # (--generate is what runs inside the container, so it must not nest).
@@ -447,10 +467,25 @@ if [[ "$PORTABLE" == 1 ]]; then
   OUT="$JADE_SCRIPT_DIR/dist/current"
   rm -rf "$OUT"; mkdir -p "$OUT"
 
-  echo "==> Building jade-shell image with $PORT_RUNTIME"
-  (cd "$JADE_SCRIPT_DIR" && "$PORT_RUNTIME" build -t jade-shell -f container/Containerfile .)
+  # A package made with `scripts/package.sh --image` ships a prebuilt image:
+  # load that instead of building, which needs network.
+  case "$(uname -m)" in x86_64|amd64) ARCH=amd64 ;; *) ARCH=arm64 ;; esac
+  IMAGE_TAR="$JADE_SCRIPT_DIR/container/image-$ARCH.tar"
+  if [[ -f "$IMAGE_TAR" ]]; then
+    IMAGE="jade-shell:$ARCH"
+    if ! "$PORT_RUNTIME" image inspect "$IMAGE" >/dev/null 2>&1; then
+      echo "==> Loading prebuilt image with $PORT_RUNTIME (no network)"
+      "$PORT_RUNTIME" image load -i "$IMAGE_TAR"
+    fi
+  else
+    IMAGE=jade-shell
+    echo "==> Building jade-shell image with $PORT_RUNTIME"
+    (cd "$JADE_SCRIPT_DIR" && "$PORT_RUNTIME" build -t "$IMAGE" -f container/Containerfile .)
+  fi
 
-  RUN_ARGS=(--rm --volume "$OUT:/out")
+  # Run this checkout's code, not the copy baked into the image, so edits
+  # apply without a rebuild.
+  RUN_ARGS=(--rm --volume "$OUT:/out" --volume "$JADE_SCRIPT_DIR:/jade:ro")
   if [[ -n "$THEME" ]]; then
     echo "==> Generating theme '$THEME' inside the container"
   elif [[ -t 0 && -t 1 ]]; then
@@ -462,7 +497,7 @@ if [[ "$PORTABLE" == 1 ]]; then
   RC=0
   "$PORT_RUNTIME" run "${RUN_ARGS[@]}" \
     -e JADE_THEME="$THEME" \
-    jade-shell \
+    "$IMAGE" \
     bash -c '
       set -euo pipefail
       export HOME=/gen
@@ -491,6 +526,10 @@ if [[ "$PORTABLE" == 1 ]]; then
      "$HOME/Library/Application Support/iTerm2/DynamicProfiles/"
   mkdir -p "$HOME/.local/share/jade/themes"
   cp "$OUT/themes/"*.json "$HOME/.local/share/jade/themes/"
+  if [[ -n "$OUT_DIR" ]]; then
+    echo "==> Done ($THEME). Files are in $OUT_DIR"
+    exit 0
+  fi
   if command -v starship >/dev/null 2>&1; then
     if ! grep -q 'starship init' "$HOME/.zshrc" 2>/dev/null; then
       printf '\n# Starship prompt\neval "$(starship init zsh)"\n' >> "$HOME/.zshrc"
@@ -750,7 +789,7 @@ TOML
 fi
 
 if [[ "$GENERATE" == 1 ]]; then
-  echo "==> Generated ($THEME)"
+  echo "==> Generated ($THEME)${OUT_DIR:+ in $OUT_DIR}"
   return 0
 fi
 
@@ -788,7 +827,7 @@ fi
 if [[ -z "$THEME" ]]; then
   if ! pick_theme; then
     # Exit 3 tells the host side of container mode to apply nothing.
-    [[ "$GENERATE" == 1 ]] && exit 3
+    if [[ "$GENERATE" == 1 && -z "$OUT_DIR" ]]; then exit 3; fi
     echo "Cancelled — nothing changed."
     exit 0
   fi

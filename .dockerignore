@@ -4,3 +4,4 @@ docs
 *.log
 dist/
 out/
+container/image-*.tar

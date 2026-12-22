@@ -7,11 +7,11 @@ adds a JSON check to the tests.
 ## Generate a theme
 
 ```bash
-HOME="$PWD/out" bash jade.sh --theme dracula --generate
+bash jade.sh --theme dracula --out out
 ```
 
-Files land in `out/.config/` and `out/Library/`. Always set `HOME` as above:
-without it, the script overwrites the real user's terminal config.
+Files land in `out/.config/` and `out/Library/`. Always pass `--out`: without
+it, the script overwrites the real user's terminal config.
 
 ## Test
 
@@ -23,8 +23,10 @@ Uses a throwaway `HOME`. Run it after every change.
 
 ## Don't run these in the sandbox
 
-- `./jade.sh` without `--generate` or `--offline`, and `scripts/container.sh`:
+- `./jade.sh` without `--out`, and `scripts/container.sh`:
   they build a container image, which needs a runtime and network.
+  Exception: if `container/image-<arch>.tar` matches your CPU and a container
+  runtime is set up, `./jade.sh --portable --out out` works without network.
 - `./jade.sh --uninstall`: it deletes config files and Starship.
 
 ## Layout
@@ -35,4 +37,5 @@ Uses a throwaway `HOME`. Run it after every change.
   Parsed with `sed`, so keep one key per line and `ansi` on a single line.
 - To add a theme: add its name to `THEME_LIST` and `theme_desc` in `jade.sh`,
   then add a manifest or a palette in `theme_palette`.
-- `scripts/package.sh`: builds `dist/jade-shell.zip`.
+- `scripts/package.sh`: builds `dist/jade-shell.zip`; `--image` adds a
+  prebuilt container image (needs a runtime and network).
