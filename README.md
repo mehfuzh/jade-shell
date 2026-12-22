@@ -65,6 +65,7 @@ git clone https://github.com/mehfuzh/jade-shell && cd jade-shell
 
 ./jade.sh                        # interactive picker (↑/↓ previews live, Enter applies, q cancels)
 ./jade.sh --theme osaka-jade     # skip the picker
+./jade.sh --theme jade --out out # write the files to ./out, not your home folder
 ./jade.sh --install              # optional: add a `jsh` command that runs this checkout
 ```
 
@@ -114,16 +115,71 @@ scripts/container.sh
 
 ## Sandboxes and offline use
 
-`scripts/package.sh` builds `dist/jade-shell.zip`, a self-contained copy for
-sandboxes and coding agents. It needs no container and no network:
+jade-shell can run in a sandbox with no network, for example under a coding
+agent. Build a zip on a machine that has network, then copy it in.
+
+### 1. Pick a zip
+
+| Sandbox | Build it with | Result |
+|---|---|---|
+| Can't start containers (any CPU) | `scripts/package.sh` | `dist/jade-shell.zip`, code only (about 25 KB) |
+| Has Docker or Apple `container`, ARM | `scripts/package.sh --image arm64` | `dist/jade-shell-arm64.zip` (about 45 MB) |
+| Has Docker or Apple `container`, Intel/AMD | `scripts/package.sh --image amd64` | `dist/jade-shell-amd64.zip` (about 45 MB) |
+
+Not sure which CPU? Run `uname -m` in the sandbox: `arm64` or `aarch64` means
+ARM, `x86_64` means Intel/AMD. The larger zips include a prebuilt image, but
+not the container runtime itself.
+
+The commands below run from the unzipped `jade-shell` folder. `--out out` puts
+the generated files in `out/` and never touches your real settings.
+
+### 2a. Without containers
 
 ```bash
-unzip jade-shell.zip && cd jade-shell
-HOME="$PWD/out" bash jade.sh --theme dracula --generate   # files land in out/
-bash scripts/test.sh                                      # smoke test
+bash scripts/test.sh                       # run after every change
+bash jade.sh --theme dracula --out out     # look at the result
+bash jade.sh --out out                     # or use the interactive picker
 ```
 
-See [AGENTS.md](AGENTS.md) for the details.
+These always run the code in the folder, so they're all you need to test a new
+feature.
+
+### 2b. The sandbox can start containers
+
+```bash
+./jade.sh --portable --out out                    # interactive picker
+./jade.sh --portable --out out --theme dracula    # no picker
+```
+
+`--portable` tests the container path too; without it, `--out` skips the
+container. The first run loads the bundled image instead of building one. The container
+runs the code in this folder, so edits apply without a rebuild.
+
+### 2c. Use the image as the sandbox
+
+Good for coding agents. On the Docker host (for Intel/AMD, replace `arm64`
+with `amd64`):
+
+```bash
+docker load -i container/image-arm64.tar
+docker run --rm -it --network none -v "$PWD:/jade" jade-shell:arm64 bash
+
+# then, inside the container:
+bash scripts/test.sh
+bash jade.sh --theme dracula --out out
+```
+
+Edits show up in the folder on the host. The image only has bash, Python and
+basic tools, so the agent itself runs outside it or has to be added.
+
+### Troubleshooting
+
+- **`No container runtime found`**: use the code-only zip (2a).
+- **`exec format error`**: the zip is for the other CPU.
+- **Empty folder or missing files in the container**: the sandbox probably
+  shares the host's Docker, which looks up folder paths on the host. Use 2a.
+
+Coding agents should also read [AGENTS.md](AGENTS.md).
 
 ## Uninstall
 

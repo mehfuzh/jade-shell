@@ -46,6 +46,16 @@ test -f "$HOME/.config/starship.toml" || fail "generate starship.toml"
 test -f "$WORK/new/.config/kitty/kitty.conf" || fail "generate did not create HOME"
 test ! -e "$WORK/new/.zshrc" || fail "generate wrote .zshrc"
 
+echo "=== --out ==="
+BEFORE="$(find "$HOME" -type f -exec cksum {} + | sort)"
+(cd "$WORK" && jade --out "my out" --theme dracula) || fail "--out exited nonzero"
+grep -qx "# dracula theme for kitty" "$WORK/my out/.config/kitty/current-theme.conf" || fail "--out kitty theme"
+test -s "$WORK/my out/.config/starship.toml" || fail "--out starship.toml"
+(cd "$WORK" && jade --uninstall --out "my out") || fail "--uninstall --out exited nonzero"
+test ! -e "$WORK/my out/.config/kitty/kitty.conf" || fail "--uninstall --out left files"
+[[ "$(find "$HOME" -type f -exec cksum {} + | sort)" == "$BEFORE" ]] || fail "--out changed HOME"
+if jade --theme dracula --out; then fail "--out without a folder was accepted"; fi
+
 echo "=== every theme ==="
 THEMES="$(sed -n 's/^ *THEME_LIST=(\(.*\))$/\1/p' "$ROOT/jade.sh")"
 [[ -n "$THEMES" ]] || fail "could not read THEME_LIST"
