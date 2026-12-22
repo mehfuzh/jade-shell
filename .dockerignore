@@ -2,3 +2,5 @@
 docs
 *.png
 *.log
+dist/
+out/
