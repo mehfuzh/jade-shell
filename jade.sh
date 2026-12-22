@@ -93,10 +93,10 @@ load_manifest() { # file; sets FGC BGC CUR URL SELF SELBG C0..C15 S* ; fails if 
 iterm_rgb() { # #rrggbb -> iTerm component JSON
   local h="${1#\#}" r g b
   r=$((16#${h:0:2})); g=$((16#${h:2:2})); b=$((16#${h:4:2}))
-  printf '{ "Color Space" : "sRGB", "Red Component" : %s, "Green Component" : %s, "Blue Component" : %s }' \
-    "$(awk "BEGIN{printf \"%.4f\", $r/255}")" \
-    "$(awk "BEGIN{printf \"%.4f\", $g/255}")" \
-    "$(awk "BEGIN{printf \"%.4f\", $b/255}")"
+  # Single-quoted program: bash 3.2 brace-expands "{..., ...}" in nested quotes.
+  awk -v r="$r" -v g="$g" -v b="$b" 'BEGIN {
+    printf "{ \"Color Space\" : \"sRGB\", \"Red Component\" : %.4f, \"Green Component\" : %.4f, \"Blue Component\" : %.4f }", r/255, g/255, b/255
+  }'
 }
 
 write_iterm2() { # current palette -> iTerm2 dynamic profile
@@ -126,42 +126,36 @@ write_iterm2() { # current palette -> iTerm2 dynamic profile
 }
 
 # ---------- Self-install as `jsh` ----------
-# Works from a file (`./jade.sh --install`) or from a curl pipe
-# (`curl -fsSL https://jade.sh | bash`): in the piped case there is no
-# script on disk, so download it. Idempotent.
-JADE_URL="https://raw.githubusercontent.com/mehfuzh/jade-shell/main/jade.sh"
+# `jsh` is a small launcher for this checkout, not a copy: container mode
+# needs container/ and themes/, and a copy would go stale. Only installed
+# when asked for with --install.
+JADE_REPO="https://github.com/mehfuzh/jade-shell"
 # User-writable install dir — never /usr/local/bin, so this works on
 # corporate machines without sudo.
 JADE_BIN_DIR="$HOME/.local/bin"
 
+need_checkout() {
+  [[ -f "$JADE_SCRIPT_DIR/jade.sh" && -f "$JADE_SCRIPT_DIR/container/Containerfile" ]] && return 0
+  echo "jade-shell runs from its repo checkout (container/Containerfile not found)." >&2
+  echo "  git clone $JADE_REPO && cd jade-shell && ./jade.sh" >&2
+  return 1
+}
+
 install_jsh() {
-  local dst_dir="$JADE_BIN_DIR"
-  local dst="$dst_dir/jsh"
-  [[ -f "$dst" ]] && grep -q '\[jade-shell\] installed' "$dst" 2>/dev/null \
-    && { echo "==> jsh already installed at $dst"; return 0; }
-  mkdir -p "$dst_dir"
-  # Ship the portable theme manifests alongside the script, so the
-  # installed `jsh` renders themes from ~/.local/share/jade/themes/.
-  if [[ -d "$JADE_SCRIPT_DIR/themes" ]]; then
-    mkdir -p "$JADE_SHARE_DIR/themes"
-    cp "$JADE_SCRIPT_DIR"/themes/*.json "$JADE_SHARE_DIR/themes/" 2>/dev/null || true
-  fi
-  if [[ -f "$0" && "$0" != "bash" ]]; then
-    # Running as the installed jsh itself? Nothing to copy.
-    [[ "$0" -ef "$dst" ]] || cp "$0" "$dst"
-  else
-    echo "==> Installing jsh from $JADE_URL"
-    curl -fsSL "$JADE_URL" -o "$dst" || { echo "download failed" >&2; return 1; }
-  fi
-  # Mark it so re-runs detect an existing install.
-  printf '\n# [jade-shell] installed\n' >> "$dst"
+  local dst="$JADE_BIN_DIR/jsh"
+  need_checkout || return 1
+  mkdir -p "$JADE_BIN_DIR"
+  {
+    echo '#!/usr/bin/env bash'
+    echo '# [jade-shell] installed'
+    printf 'exec bash %q "$@"\n' "$JADE_SCRIPT_DIR/jade.sh"
+  } > "$dst"
   chmod +x "$dst"
-  echo "==> Installed $dst"
+  echo "==> Installed $dst (runs $JADE_SCRIPT_DIR/jade.sh)"
   case ":$PATH:" in
-    *":$dst_dir:"*) ;;
+    *":$JADE_BIN_DIR:"*) ;;
     *) echo "    Add it to your PATH:  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc" ;;
   esac
-  hash -r 2>/dev/null || true
 }
 
 # ---------- Uninstall ----------
@@ -298,6 +292,11 @@ preview_colors() {
   printf '%s' "$seq"
 }
 
+# Undo preview_colors: back to the terminal's own configured colors.
+reset_colors() {
+  if [[ -t 1 ]]; then printf '\033]104\033\\\033]110\033\\\033]111\033\\\033]112\033\\'; fi
+}
+
 # Arrow-key theme picker (falls back to numbers when stdin isn't a TTY)
 pick_theme() {
   local n=${#THEME_LIST[@]} sel=0 i key rest c name label
@@ -347,7 +346,7 @@ pick_theme() {
     trap cleanup_picker EXIT
     # Banner in palette colors: OSC 4 recolors it live while you flip themes.
     welcome
-    echo "Choose a theme (↑/↓ or j/k previews live · Enter applies & closes · q quits, keeps current):"
+    echo "Choose a theme (↑/↓ or j/k previews live · Enter applies · q cancels):"
   while :; do
     for ((i = 0; i < n; i++)); do
       name="${THEME_LIST[i]}"
@@ -379,12 +378,13 @@ pick_theme() {
           sel=$(( (sel + 1) % n ))
           THEME="${THEME_LIST[sel]}"; preview_colors; note_preview ;;
       ''|$'\r'|$'\n')
+        THEME="${THEME_LIST[sel]}"
         cleanup_picker; trap - EXIT
         return 0 ;;
       q|$'\x03'|$'\x1b')
         cleanup_picker; trap - EXIT
-        echo; echo "Bye — last previewed theme stays applied."
-        return 0 ;;
+        THEME=""; reset_colors
+        return 1 ;;
     esac
     printf '\033[%dA' "$n"
   done
@@ -402,7 +402,7 @@ pick_theme() {
           if [[ -z "$THEME" ]] || ! is_theme "$THEME"; then usage; exit 1; fi ;;
         --offline) OFFLINE=1 ;;           # also JADE_OFFLINE=1; no network at all
         --generate) GENERATE=1; OFFLINE=1 ;; # container mode: render files only, no installs
-        --portable) PORTABLE=1 ;;            # corporate mode: generate in container, apply plain files
+        --portable) PORTABLE=1 ;;            # the default; overrides --offline
         --install|-i) install_jsh; exit 0 ;;
         --uninstall|-u) uninstall_jsh; exit 0 ;;
         *) usage; exit 1 ;;
@@ -410,21 +410,19 @@ pick_theme() {
       shift
     done
 
-# Generate mode is headless (container): no picker, default theme.
-if [[ "$GENERATE" == 1 && -z "$THEME" ]]; then THEME=osaka-jade; fi
+# Container mode is the default. --offline and --generate render directly
+# (--generate is what runs inside the container, so it must not nest).
+if [[ "$OFFLINE" != 1 && "$GENERATE" != 1 ]]; then PORTABLE=1; fi
 
-# Portable mode: the ONE way for locked-down corporate machines. The
-# entire run happens inside a container (Apple `container` CLI or Docker),
-# then the finished plain config files are copied into $HOME with
-# mkdir/cp only. No kitty, no Starship, no font, no jsh on the host.
+# Generating without a terminal: no picker, default theme.
+if [[ "$GENERATE" == 1 && -z "$THEME" ]] && [[ ! -t 0 || ! -t 1 ]]; then THEME=osaka-jade; fi
+
+# Container mode: the picker and the generator both run inside a container
+# (Apple `container` CLI or Docker), then the finished plain config files
+# are copied into $HOME with mkdir/cp only. Nothing is installed on the host.
 # Needs the repo checkout (container/ + themes/).
 if [[ "$PORTABLE" == 1 ]]; then
-  [[ -n "$THEME" ]] || THEME=osaka-jade
-  if [[ ! -f "$JADE_SCRIPT_DIR/container/Containerfile" ]]; then
-    echo "--portable needs the repo checkout (container/Containerfile not found next to jade.sh)." >&2
-    echo "Clone https://github.com/mehfuzh/jade-shell and run: ./jade.sh --portable --theme $THEME" >&2
-    exit 1
-  fi
+  need_checkout || exit 1
 
   PORT_RUNTIME=""
   if command -v container >/dev/null 2>&1; then
@@ -444,27 +442,45 @@ if [[ "$PORTABLE" == 1 ]]; then
     exit 1
   fi
 
-  OUT="$JADE_SCRIPT_DIR/dist/$THEME"
-  mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
+  # Fixed folder: the theme isn't known until it's picked in the container.
+  # Emptied first so files from an earlier theme are never re-applied.
+  OUT="$JADE_SCRIPT_DIR/dist/current"
+  rm -rf "$OUT"; mkdir -p "$OUT"
 
   echo "==> Building jade-shell image with $PORT_RUNTIME"
   (cd "$JADE_SCRIPT_DIR" && "$PORT_RUNTIME" build -t jade-shell -f container/Containerfile .)
 
-  echo "==> Generating theme '$THEME' inside the container"
-  "$PORT_RUNTIME" run --rm \
+  RUN_ARGS=(--rm --volume "$OUT:/out")
+  if [[ -n "$THEME" ]]; then
+    echo "==> Generating theme '$THEME' inside the container"
+  elif [[ -t 0 && -t 1 ]]; then
+    RUN_ARGS+=(-i -t -e TERM=xterm-256color)
+  else
+    THEME=osaka-jade
+    echo "==> No terminal for the picker — generating default theme '$THEME'"
+  fi
+  RC=0
+  "$PORT_RUNTIME" run "${RUN_ARGS[@]}" \
     -e JADE_THEME="$THEME" \
-    --volume "$OUT:/out" \
     jade-shell \
     bash -c '
       set -euo pipefail
       export HOME=/gen
       mkdir -p "$HOME"
-      bash jade.sh --theme "$JADE_THEME" --generate
+      bash jade.sh ${JADE_THEME:+--theme "$JADE_THEME"} --generate
       cp -R "$HOME/.config" /out/
       cp -R "$HOME/Library" /out/
       mkdir -p /out/themes
       cp /jade/themes/*.json /out/themes/
-    '
+    ' || RC=$?
+  if [[ "$RC" != 0 ]]; then
+    reset_colors
+    # 3 = q in the picker, 130 = Ctrl-C
+    if [[ "$RC" == 3 || "$RC" == 130 ]]; then echo "Cancelled — nothing changed."; exit 0; fi
+    echo "Container run failed (exit $RC) — nothing changed." >&2
+    exit "$RC"
+  fi
+  THEME="$(sed -n 's/^# \(.*\) theme for kitty$/\1/p' "$OUT/.config/kitty/current-theme.conf")"
 
   echo "==> Applying generated files (plain mkdir/cp — nothing installed)"
   mkdir -p "$HOME/.config/kitty"
@@ -483,7 +499,16 @@ if [[ "$PORTABLE" == 1 ]]; then
   else
     echo "    Starship not installed — starship.toml is in place for when it is."
   fi
-  echo "==> Done ($THEME). Reopen iTerm2 / restart kitty to see the theme."
+  # Recolor running kitty windows (kitty may append its pid to the socket).
+  KITTY_BIN="$(command -v kitty || echo /Applications/kitty.app/Contents/MacOS/kitty)"
+  if [[ -x "$KITTY_BIN" ]]; then
+    for sock in /tmp/jade-kitty.sock*; do
+      [[ -S "$sock" ]] || continue
+      "$KITTY_BIN" @ --to "unix:$sock" set-colors --all --configured \
+        "$HOME/.config/kitty/current-theme.conf" >/dev/null 2>&1 || true
+    done
+  fi
+  echo "==> Done ($THEME). Reopen iTerm2 / restart kitty if the colors haven't changed."
   echo "    A copy of the plain config files is kept in $OUT"
   exit 0
 fi
@@ -580,35 +605,16 @@ theme_palette() {
     echo "$r,$g,$b"
   }
 
-  # Printed here so the theme palette and helpers above are defined.
-  welcome
-
-  echo "==> Step 1: Installing kitty terminal"
-if [[ "$OFFLINE" == 1 ]]; then
-  echo "==> Step 1: Offline mode — skipping kitty install"
-  if ! command -v kitty >/dev/null 2>&1 && [ ! -d /Applications/kitty.app ]; then
-    echo "    kitty not found; theme will apply when it's installed."
-  fi
-elif ! command -v kitty >/dev/null 2>&1 && [ ! -d /Applications/kitty.app ]; then
-  # Enterprise machines may block Homebrew or its downloads: never fail hard.
-  brew install --cask kitty \
-    || echo "    Could not install kitty (network/security policy?) — continuing anyway."
-else
-  echo "kitty already installed, skipping."
-fi
+  # The picker draws its own banner; here the palette and helpers are defined.
+  [[ -z "$THEME" ]] || welcome
 
 # Starship is NEVER installed by jade-shell — no brew, no downloads.
 # It's used only if it's already on the machine; otherwise the stock
 # zsh prompt stays and the theme still applies to kitty/iTerm2.
 if command -v starship >/dev/null 2>&1 || [ -x "$JADE_BIN_DIR/starship" ]; then
-  echo "==> Step 2: Starship already installed, skipping."
   HAS_STARSHIP=1
-elif [[ "$OFFLINE" == 1 ]]; then
-  echo "==> Step 2: Offline mode — skipping Starship install"
-  HAS_STARSHIP=0
 else
-  echo "==> Step 2: Starship not installed — skipping (never installed by jade-shell)."
-  echo "    Want it? Install it yourself (e.g. brew install starship) and re-run."
+  echo "==> Starship not installed — skipping (never installed by jade-shell)."
   HAS_STARSHIP=0
 fi
 if [[ "$HAS_STARSHIP" == 1 ]]; then
@@ -616,29 +622,11 @@ if [[ "$HAS_STARSHIP" == 1 ]]; then
   case ":$PATH:" in *":$JADE_BIN_DIR:"*) ;; *) PATH="$JADE_BIN_DIR:$PATH" ;; esac
 fi
 
-echo "==> Step 3: Installing Hack Nerd Font"
-FONT_DIR="$HOME/Library/Fonts"
-if [[ "$OFFLINE" == 1 ]]; then
-  echo "==> Step 3: Offline mode — skipping font download"
-elif ! ls "$FONT_DIR"/HackNerd* >/dev/null 2>&1; then
-  # Fail soft: a blocked GitHub download shouldn't abort the whole run.
-  if curl -sL --connect-timeout 10 -o /tmp/hack.zip \
-       "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/Hack.zip" \
-     && unzip -o /tmp/hack.zip -d "$FONT_DIR" -x "*Windows*" "*LICENSE*" >/dev/null; then
-    echo "Hack Nerd Font installed."
-  else
-    echo "    Could not download the font (network/security policy?) — kitty will fall back to a default font."
-  fi
-  rm -f /tmp/hack.zip
-else
-  echo "Hack Nerd Font already installed, skipping."
-fi
-
-echo "==> Step 4: Hooking Starship into zsh"
 SHELL_RC="$HOME/.zshrc"
-touch "$SHELL_RC"
-if [[ "$HAS_STARSHIP" == 1 ]]; then
-  if ! grep -q 'starship init' "$SHELL_RC"; then
+if [[ "$GENERATE" == 1 ]]; then
+  :   # files only — never edit a shell rc
+elif [[ "$HAS_STARSHIP" == 1 ]]; then
+  if ! grep -q 'starship init' "$SHELL_RC" 2>/dev/null; then
     printf '\n# Starship prompt\neval "$(starship init zsh)"\n' >> "$SHELL_RC"
   fi
 else
@@ -761,6 +749,11 @@ disabled = true
 TOML
 fi
 
+if [[ "$GENERATE" == 1 ]]; then
+  echo "==> Generated ($THEME)"
+  return 0
+fi
+
 echo "==> Syncing to running kitty"
 KITTY_BIN=""
 if command -v kitty >/dev/null 2>&1; then
@@ -792,18 +785,13 @@ fi
     echo "==> Applied ($THEME) — kitty, Starship, zsh hook all up to date."
   }
 
-if [[ -n "$THEME" ]]; then
-      # Direct --theme mode: apply once and finish
-      apply_theme
-      [[ "$GENERATE" == 1 ]] || install_jsh || true
-    else
-  # One picker: arrows preview live (OSC colors, no tty races), Enter or q
-  # writes the config files once and closes.
-    pick_theme || true
-    if [[ -n "$THEME" ]]; then
-      welcome   # re-draw the JADE ascii in the theme you just picked
-      apply_theme >>/tmp/jade-apply.log 2>&1 || true
-        echo "Done — $THEME applied. (log: /tmp/jade-apply.log)"
-      fi
-          [[ "$GENERATE" == 1 ]] || install_jsh || true
-      fi
+if [[ -z "$THEME" ]]; then
+  if ! pick_theme; then
+    # Exit 3 tells the host side of container mode to apply nothing.
+    [[ "$GENERATE" == 1 ]] && exit 3
+    echo "Cancelled — nothing changed."
+    exit 0
+  fi
+  welcome   # re-draw the JADE ascii in the theme you just picked
+fi
+apply_theme
