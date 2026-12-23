@@ -15,6 +15,10 @@ use theme::Theme;
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const ITERM_DIR: &str = "Library/Application Support/iTerm2/DynamicProfiles";
+/// Before the rename to jsh, files were named after jade-shell. Uninstall still
+/// removes those, and kitty windows opened back then still get recolored.
+const OLD_ITERM_PREFIX: &str = "jade-shell-";
+const SOCKETS: [&str; 2] = ["jsh-kitty.sock", "jade-kitty.sock"];
 const HOOK_MARKER: &str = "# Starship prompt";
 
 fn usage(themes: &[Theme]) -> String {
@@ -24,7 +28,7 @@ fn usage(themes: &[Theme]) -> String {
        jsh --setup | --uninstall [--out DIR] | --help
 
   --theme NAME  skip the picker
-  --offline     use no network: only the bundled font is installed (also JADE_OFFLINE=1)
+  --offline     use no network: only the bundled font is installed (also JSH_OFFLINE=1)
   --out DIR     write the files to DIR instead of your home folder; installs nothing
   --setup       only install the font and packages
   --uninstall   remove the config and whatever jsh installed
@@ -92,11 +96,11 @@ fn write_config(theme: &Theme, home: &Path, with_starship: bool) -> Result<()> {
 
     let profile = home
         .join(ITERM_DIR)
-        .join(format!("jade-shell-{}.json", theme.name));
+        .join(format!("jsh-{}.json", theme.name));
     write(&profile, &render::iterm2_profile(theme))?;
     println!("==> Wrote iTerm2 dynamic profile: {}", profile.display());
     println!(
-        "    In iTerm2, choose the profile \"jade-shell — {}\".",
+        "    In iTerm2, choose the profile \"jsh — {}\".",
         theme.name
     );
 
@@ -173,10 +177,8 @@ fn sync_kitty(home: &Path) {
     // kitty adds its process id to the socket name.
     let mut synced = false;
     for entry in fs::read_dir("/tmp").into_iter().flatten().flatten() {
-        let is_ours = entry
-            .file_name()
-            .to_string_lossy()
-            .starts_with("jade-kitty.sock")
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_ours = SOCKETS.iter().any(|s| name.starts_with(s))
             && entry.file_type().is_ok_and(|t| t.is_socket());
         if is_ours {
             synced |= Command::new(&kitty)
@@ -217,7 +219,7 @@ fn remove_ours(path: &Path, marker: &str) -> Result<()> {
 }
 
 fn uninstall(home: &Path) -> Result<bool> {
-    println!("==> Uninstalling jade-shell");
+    println!("==> Uninstalling jsh");
     let rc = home.join(".zshrc");
     if let Ok(content) = fs::read_to_string(&rc) {
         let cleaned = without_zsh_hook(&content);
@@ -239,7 +241,8 @@ fn uninstall(home: &Path) -> Result<bool> {
         .flatten()
     {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("jade-shell-") && name.ends_with(".json") {
+        let ours = name.starts_with("jsh-") || name.starts_with(OLD_ITERM_PREFIX);
+        if ours && name.ends_with(".json") {
             fs::remove_file(entry.path())?;
         }
     }
@@ -250,7 +253,7 @@ fn uninstall(home: &Path) -> Result<bool> {
     }
 
     let clean = setup::uninstall(home)?;
-    println!("==> Uninstalled. If you ran `cargo install`, also run: cargo uninstall jade-shell");
+    println!("==> Uninstalled. If you ran `cargo install`, also run: cargo uninstall jsh");
     Ok(clean)
 }
 
@@ -267,7 +270,7 @@ fn run() -> Result<ExitCode> {
         println!("{}", usage(&themes));
         return Ok(ExitCode::SUCCESS);
     }
-    args.offline |= std::env::var("JADE_OFFLINE").is_ok_and(|v| v == "1");
+    args.offline |= std::env::var("JSH_OFFLINE").is_ok_and(|v| v == "1");
 
     let status = |ok| {
         if ok {

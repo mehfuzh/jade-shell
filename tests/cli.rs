@@ -49,7 +49,7 @@ impl Sandbox {
             .env("ROOT", &self.root)
             .env_remove("CARGO_HOME")
             .env_remove("CARGO_INSTALL_ROOT")
-            .env_remove("JADE_OFFLINE")
+            .env_remove("JSH_OFFLINE")
             .stdin(Stdio::null())
             .output()
             .unwrap()
@@ -109,7 +109,7 @@ fn out_writes_every_theme_and_leaves_home_alone() {
             toml::from_str(&read(s.root.join("my out/.config/starship.toml"))).unwrap();
         assert!(starship.contains_key("format"));
         let profile = s.root.join(format!(
-            "my out/Library/Application Support/iTerm2/DynamicProfiles/jade-shell-{name}.json"
+            "my out/Library/Application Support/iTerm2/DynamicProfiles/jsh-{name}.json"
         ));
         let json: serde_json::Value = serde_json::from_str(&read(profile)).unwrap();
         for i in 0..16 {
@@ -153,12 +153,20 @@ else rm "$HOME/.cargo/bin/starship"; fi"#,
         "not on PATH, needs full path: {rc}"
     );
 
+    // Files from before the rename to jsh.
+    let old_profile =
+        s.home("Library/Application Support/iTerm2/DynamicProfiles/jade-shell-x.json");
+    fs::write(&old_profile, "{}").unwrap();
+    fs::create_dir_all(s.home(".local/share/jade/themes")).unwrap();
+
     fs::write(s.home(".config/kitty/kitty.conf"), "font_size 20\n").unwrap();
     ok(s.jsh(&["--uninstall"]));
     assert!(read(s.root.join("calls")).contains("cargo uninstall starship"));
     assert_eq!(read(s.home(".zshrc")), "alias x=y\n");
     assert!(!s.home(".config/starship.toml").exists());
+    assert!(!s.home(".local/share/jsh").exists());
     assert!(!s.home(".local/share/jade").exists());
+    assert!(!old_profile.exists());
     assert_eq!(read(s.home(".config/kitty/kitty.conf")), "font_size 20\n");
 }
 

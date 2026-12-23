@@ -1,5 +1,5 @@
 //! Installs the font and packages listed in Cargo.toml under
-//! `[package.metadata.jade]`, and removes them again on uninstall.
+//! `[package.metadata.jsh]`, and removes them again on uninstall.
 
 use crate::Result;
 use serde::Deserialize;
@@ -20,7 +20,7 @@ struct Package {
 
 #[derive(Deserialize)]
 struct Metadata {
-    jade: Config,
+    jsh: Config,
 }
 
 #[derive(Deserialize)]
@@ -54,8 +54,8 @@ const FONT_ARCHIVE: &[u8] = include_bytes!("../assets/fonts/Hack.tar.xz");
 
 fn config() -> Config {
     let manifest: CargoToml = toml::from_str(include_str!("../Cargo.toml"))
-        .unwrap_or_else(|e| panic!("Cargo.toml [package.metadata.jade]: {e}"));
-    manifest.package.metadata.jade
+        .unwrap_or_else(|e| panic!("Cargo.toml [package.metadata.jsh]: {e}"));
+    manifest.package.metadata.jsh
 }
 
 /// Where `cargo install` puts binaries.
@@ -110,7 +110,7 @@ fn run(cmd: &mut Command) -> Result<()> {
 // ---------- Receipt: what jsh installed, so uninstall removes only that ----------
 
 fn receipt_path(home: &Path) -> PathBuf {
-    home.join(".local/share/jade/installed")
+    home.join(".local/share/jsh/installed")
 }
 
 fn record(home: &Path, kind: &str, value: &str) -> Result<()> {
@@ -155,7 +155,7 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new() -> Result<Self> {
-        let path = std::env::temp_dir().join(format!("jade-shell-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("jsh-{}", std::process::id()));
         fs::create_dir(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(TempDir(path))
     }
@@ -299,7 +299,8 @@ pub fn uninstall(home: &Path) -> Result<bool> {
     if fonts > 0 {
         println!("--> Removed the fonts jsh installed");
     }
-    // Older versions also kept copies of the theme manifests in this folder.
+    // The bash version, jade-shell, kept copies of the theme manifests here.
+    let _ = fs::remove_dir_all(home.join(".local/share/jade"));
     let share = path.parent().unwrap();
     if share.exists() {
         fs::remove_dir_all(share)?;

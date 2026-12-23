@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerate docs/screenshot.png: a real capture of kitty running the
-# jade-shell theme picker with the osaka-jade theme applied.
+# jsh theme picker with the osaka-jade theme applied.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -9,20 +9,20 @@ cargo build --release
 ./target/release/jsh --theme osaka-jade
 
 # 2. Close any picker windows left over from previous runs
-pkill -f 'kitty .*--title jade-shell' 2>/dev/null || true
+pkill -f 'kitty .*--title jsh' 2>/dev/null || true
 sleep 1
 
 # 3. Open a fresh kitty window showing the interactive picker.
 #    remember_window_size=no is required, otherwise kitty ignores the
 #    initial_window_* overrides and restores the last window frame.
-open -na kitty --args --directory "$PWD" --title jade-shell \
+open -na kitty --args --directory "$PWD" --title jsh \
   --override remember_window_size=no \
   --override initial_window_width=120c --override initial_window_height=34c \
   "$PWD/target/release/jsh"
 sleep 3
 
 # 4. Capture just that kitty window (no shadow, no sound)
-WID="$(swift scripts/kitty-window-id.swift jade-shell)"
+WID="$(swift scripts/kitty-window-id.swift jsh)"
 screencapture -x -o -l"$WID" docs/screenshot.png
 echo "Saved docs/screenshot.png (kitty window $WID)"
 

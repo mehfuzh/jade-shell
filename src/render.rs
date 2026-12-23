@@ -26,7 +26,7 @@ macos_show_window_title_in window
 
 # Let jsh live-sync theme colors into running kitty windows
 allow_remote_control    yes
-listen_on               unix:/tmp/jade-kitty.sock
+listen_on               unix:/tmp/jsh-kitty.sock
 
 include current-theme.conf
 "#,
@@ -147,7 +147,7 @@ pub fn iterm2_profile(t: &Theme) -> String {
         })
         .collect();
     format!(
-        "{{\n  \"Profiles\" : [ {{\n    \"Name\" : \"jade-shell — {}\",\n{}\n  }} ]\n}}\n",
+        "{{\n  \"Profiles\" : [ {{\n    \"Name\" : \"jsh — {}\",\n{}\n  }} ]\n}}\n",
         t.name,
         lines.join(",\n")
     )
