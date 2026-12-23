@@ -1,41 +1,50 @@
 # Working on jade-shell in a sandbox
 
-No network, container or package install is needed. You need bash (3.2 or
-newer) and standard tools such as `sed` and `awk`; `python3` is optional and
-adds a JSON check to the tests.
+You need a Rust toolchain (1.88 or newer). No container is needed. The zip from
+`scripts/package.sh` includes all crates, so it also needs no network; a plain
+git checkout downloads them on the first build.
 
 ## Generate a theme
 
 ```bash
-bash jade.sh --theme dracula --out out
+cargo jade --theme dracula --out out
 ```
 
 Files land in `out/.config/` and `out/Library/`. Always pass `--out`: without
-it, the script overwrites the real user's terminal config.
+it, the command installs packages and overwrites the real user's terminal config.
 
 ## Test
 
 ```bash
-bash scripts/test.sh
+cargo test
 ```
 
-Uses a throwaway `HOME`. Run it after every change.
+Uses throwaway home folders and stubs for `cargo` and `brew`. Run it after every
+change.
 
 ## Don't run these in the sandbox
 
-- `./jade.sh` without `--out`, and `scripts/container.sh`:
-  they build a container image, which needs a runtime and network.
-  Exception: if `container/image-<arch>.tar` matches your CPU and a container
-  runtime is set up, `./jade.sh --portable --out out` works without network.
-- `./jade.sh --uninstall`: it deletes config files and Starship.
+- `cargo jade` without `--out`, and `cargo setup`: they install software.
+- `cargo jade --uninstall` without `--out`: it deletes config files.
 
 ## Layout
 
-- `jade.sh`: everything (picker, palettes, renderers). Must work on bash 3.2:
-  no associative arrays, no fractional `read -t`.
-- `themes/<name>.json`: optional manifest that overrides the built-in palette.
-  Parsed with `sed`, so keep one key per line and `ansi` on a single line.
-- To add a theme: add its name to `THEME_LIST` and `theme_desc` in `jade.sh`,
-  then add a manifest or a palette in `theme_palette`.
-- `scripts/package.sh`: builds `dist/jade-shell.zip`; `--image` adds a
-  prebuilt container image (needs a runtime and network).
+- `src/main.rs`: options, writing config files, zsh hook, kitty sync, uninstall.
+- `src/theme.rs`: loads the manifests; `MANIFESTS` sets the picker order.
+- `src/render.rs`: theme to file contents (kitty, Starship, iTerm2).
+- `src/picker.rs`: banner and interactive picker.
+- `src/setup.rs`: installs the font and packages, and removes them.
+- `themes/<name>.json`: the only source of a theme's colors. All keys are required.
+- `Cargo.toml`, `[package.metadata.jade]`: the font and packages to install.
+- `.cargo/config.toml`: the `cargo jade` and `cargo setup` shortcuts.
+- `assets/fonts/Hack.tar.xz`: the bundled font.
+- To add a theme: create `themes/<name>.json` and add its name to `MANIFESTS`.
+
+## Current tasks (roadmap)
+
+1. `tasks/nord-theme.md` — add the Nord theme.
+2. `tasks/catppuccin-fixes.md` — fix all four Catppuccin palettes.
+
+Both files are self-contained: every hex value is inline, because the
+sandbox has no network and GitHub can't be looked up. The same outlines
+are filed as issues on github.com/mehfuzh/jade-shell.

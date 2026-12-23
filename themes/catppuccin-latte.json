@@ -1,0 +1,19 @@
+{
+  "name": "catppuccin-latte",
+  "description": "Light pastel",
+  "background": "#eff1f5",
+  "foreground": "#4c4f69",
+  "cursor": "#dc8a78",
+  "selection_background": "#bcc0cc",
+  "selection_foreground": "#4c4f69",
+  "url": "#1e66f5",
+  "ansi": ["#e6e9ef", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#8839ef", "#179299", "#4c4f69", "#8c8fa1", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#8839ef", "#179299", "#6c6f85"],
+  "starship": {
+    "dir": "#1e66f5",
+    "ok": "#40a02b",
+    "err": "#d20f39",
+    "branch": "#8839ef",
+    "git": "#d20f39",
+    "duration": "#df8e1d"
+  }
+}

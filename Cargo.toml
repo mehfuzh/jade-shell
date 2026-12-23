@@ -1,0 +1,41 @@
+[package]
+name = "jade-shell"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Terminal makeover: kitty, Starship and Hack Nerd Font, with 12 themes"
+license = "MIT"
+repository = "https://github.com/mehfuzh/jade-shell"
+publish = false
+
+[[bin]]
+name = "jsh"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+
+# What `jsh` installs when it's missing. Compiled into the binary, so rebuild
+# after a change (`cargo jade` and `cargo setup` do that for you).
+
+# Bundled in assets/fonts/Hack.tar.xz, unmodified from the Nerd Fonts release:
+# https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/Hack.tar.xz
+[package.metadata.jade.font]
+name = "Hack Nerd Font"
+file-prefix = "HackNerdFont"    # which .ttf files to install, and how to spot them
+version = "3.5.1"
+
+# cargo = "<crate>" installs with `cargo install --locked`, and needs a version.
+# brew-cask = "<cask>" installs with Homebrew, macOS only.
+[[package.metadata.jade.packages]]
+command = "starship"
+cargo = "starship"
+version = "1.28.1"
+
+[[package.metadata.jade.packages]]
+command = "kitty"
+brew-cask = "kitty"
+macos-app = "/Applications/kitty.app/Contents/MacOS/kitty"
+homepage = "https://sw.kovidgoyal.net/kitty/binary/"

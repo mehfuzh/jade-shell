@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # 1. Apply the signature theme (idempotent)
-/opt/homebrew/bin/bash ./jade.sh --theme osaka-jade
+cargo build --release
+./target/release/jsh --theme osaka-jade
 
 # 2. Close any picker windows left over from previous runs
 pkill -f 'kitty .*--title jade-shell' 2>/dev/null || true
@@ -17,7 +18,7 @@ sleep 1
 open -na kitty --args --directory "$PWD" --title jade-shell \
   --override remember_window_size=no \
   --override initial_window_width=120c --override initial_window_height=34c \
-  /opt/homebrew/bin/bash ./jade.sh
+  "$PWD/target/release/jsh"
 sleep 3
 
 # 4. Capture just that kitty window (no shadow, no sound)

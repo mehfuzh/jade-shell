@@ -1,0 +1,19 @@
+{
+  "name": "retropc",
+  "description": "Omarchy RetroPC amber phosphor",
+  "background": "#0a0a08",
+  "foreground": "#ffb000",
+  "cursor": "#ffcc00",
+  "selection_background": "#2a1f00",
+  "selection_foreground": "#ffcc00",
+  "url": "#cc9900",
+  "ansi": ["#2a1f00", "#ff8800", "#ffcc00", "#ffd700", "#cc9900", "#ff9900", "#cc9900", "#d4aa00", "#805500", "#ffaa00", "#ffcc00", "#ffdd00", "#ffbb00", "#ffaa00", "#ffb000", "#ffcc00"],
+  "starship": {
+    "dir": "#cc9900",
+    "ok": "#ffcc00",
+    "err": "#ff8800",
+    "branch": "#d4aa00",
+    "git": "#ff8800",
+    "duration": "#ffd700"
+  }
+}
