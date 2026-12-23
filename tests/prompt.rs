@@ -1,6 +1,8 @@
 //! Runs the generated prompt in real zsh and bash, against real git repos.
 
 use std::fs;
+use std::io;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -32,6 +34,10 @@ fn home(name: &str) -> PathBuf {
     dir
 }
 
+unsafe extern "C" {
+    fn setsid() -> i32;
+}
+
 /// Run a script in an interactive shell that has loaded the theme.
 fn run(kind: &str, shell: &str, home: &Path, script: &str) -> String {
     // The same names for both shells: branch, marks, took.
@@ -48,7 +54,17 @@ fn run(kind: &str, shell: &str, home: &Path, script: &str) -> String {
     } else {
         &["--noprofile", "--norc"]
     };
-    let out = Command::new(shell)
+    let mut command = Command::new(shell);
+    // An interactive shell takes over the terminal it finds, which can close
+    // the window running the tests. In its own session it has no terminal.
+    // SAFETY: setsid is async-signal-safe.
+    unsafe {
+        command.pre_exec(|| match setsid() {
+            -1 => Err(io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+    }
+    let out = command
         .args(flags)
         .args(["-i", "-c"])
         .arg(format!(
