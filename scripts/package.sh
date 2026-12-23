@@ -9,7 +9,7 @@ command -v zip >/dev/null 2>&1 || { echo "zip not found" >&2; exit 1; }
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/jade-shell" dist
-cp -R Cargo.toml Cargo.lock .cargo src tests assets themes scripts tasks docs \
+cp -R Cargo.toml Cargo.lock .cargo src tests assets themes scripts docs \
   README.md AGENTS.md LICENSE .gitignore "$STAGE/jade-shell/"
 
 cargo vendor --locked --quiet "$STAGE/jade-shell/vendor" > /dev/null

@@ -28,7 +28,6 @@ pub fn welcome(theme_count: usize) {
   {dim}└────────────────────────────────────────────┘{reset}
 
   {teal}▸ ROADMAP{reset}  Nord theme · Catppuccin palette fixes
-  {dim}  outlines: tasks/nord-theme.md · tasks/catppuccin-fixes.md{reset}
   {dim}  tracker:  github.com/mehfuzh/jade-shell/issues{reset}
 ",
         version = env!("CARGO_PKG_VERSION"),
