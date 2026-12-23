@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-    A one-script macOS terminal makeover — <b>kitty</b> · <b>Starship</b> · <b>Hack Nerd Font</b><br>
+    A one-command terminal makeover — <b>kitty</b> · <b>Starship</b> · <b>Hack Nerd Font</b><br>
     12 hand-tuned themes, including the signature <b>Osaka Jade</b>.
 </p>
 
@@ -20,18 +20,20 @@
 
 ## What it does
 
-Running `./jade.sh` builds a small container image, opens the theme picker
-inside it, and copies the finished config files into your home folder:
+`cargo jade` opens a theme picker, installs what's missing, and writes your
+terminal config:
 
-1. Build the `jade-shell` image (cached after the first run)
-2. Show the interactive picker in the container — ↑/↓ previews live in your terminal
-3. Generate the config files for the theme you pick, still in the container
-4. Copy them into place: `~/.config/kitty/kitty.conf` + `current-theme.conf`,
-   `~/.config/starship.toml`, the iTerm2 dynamic profile, and the theme manifests
-5. Hook Starship into `~/.zshrc` if Starship is already on your machine
+1. Pick a theme — ↑/↓ previews it live in your terminal. Press `q` to cancel
+   without changing anything.
+2. Install what isn't there yet: Hack Nerd Font (bundled in this repo),
+   Starship (with `cargo install`) and kitty (with Homebrew, on macOS)
+3. Write `~/.config/kitty/kitty.conf` + `current-theme.conf`,
+   `~/.config/starship.toml` and an iTerm2 dynamic profile
+4. Start Starship from `~/.zshrc`, unless it already does
+5. Recolor kitty windows that are already open
 
-No terminal software is installed on your Mac: no kitty, no Starship, no
-font. Press `q` in the picker to cancel without changing any files.
+It replaces an existing `kitty.conf` and `starship.toml`, so back them up first
+if you've edited them.
 
 ## Themes
 
@@ -52,150 +54,82 @@ font. Press `q` in the picker to cancel without changing any files.
 
 ## Requirements
 
-- macOS with Apple's [`container`](https://github.com/apple/container) CLI, or Docker
-- Network access for the first image build (Debian base image and packages)
-- For the full look, install these yourself: [kitty](https://sw.kovidgoyal.net/kitty/)
-  (or iTerm2), Hack Nerd Font, and optionally Starship
-- No sudo needed, and macOS's stock bash 3.2 is fine
+- [Rust](https://rustup.rs) 1.88 or newer to build jade-shell. Installing
+  Starship 1.28.1 needs Rust 1.95.
+- macOS or Linux. On Linux, install [kitty](https://sw.kovidgoyal.net/kitty/binary/)
+  yourself.
+- Homebrew, only if you want kitty installed for you
+- No containers and no sudo
 
 ## Usage
 
 ```bash
 git clone https://github.com/mehfuzh/jade-shell && cd jade-shell
 
-./jade.sh                        # interactive picker (↑/↓ previews live, Enter applies, q cancels)
-./jade.sh --theme osaka-jade     # skip the picker
-./jade.sh --theme jade --out out # write the files to ./out, not your home folder
-./jade.sh --install              # optional: add a `jsh` command that runs this checkout
+cargo jade                            # interactive picker
+cargo jade --theme osaka-jade         # skip the picker
+cargo jade --theme jade --out out     # write the files to ./out, install nothing
+cargo jade --offline                  # no network: installs only the bundled font
+cargo setup                           # install the font and packages, no theme
+cargo install --path . --locked       # optional: add a `jsh` command
 ```
 
-Run it from a checkout: `curl | bash` no longer works, because the image is
-built from the repo's `container/` and `themes/` folders. `jsh` is a small
-launcher in `~/.local/bin` that points at your checkout, so keep the checkout
-where it is (or re-run `--install` after moving it).
+`jsh` takes the same options as `cargo jade`. Without a terminal (scripts, CI)
+and without `--theme`, it uses `osaka-jade`.
 
-Without a terminal (scripts, CI) and without `--theme`, it uses `osaka-jade`.
+## Fonts and packages
 
-No container runtime? `./jade.sh --offline` (or `JADE_OFFLINE=1`) renders the
-same files directly on your Mac. It also installs nothing and uses no network.
+They're listed in [`Cargo.toml`](Cargo.toml) under `[package.metadata.jade]`:
 
-## Portable theme manifests
+```toml
+[[package.metadata.jade.packages]]
+command = "starship"    # skipped if this command exists
+cargo = "starship"      # installed with `cargo install --locked`
+version = "1.28.1"
+```
 
-Themes live as small JSON manifests in `themes/<name>.json`, so a theme
-isn't tied to kitty — jade.sh renders the same manifest into
-`kitty.conf`/`current-theme.conf`, `starship.toml`, and an iTerm2 dynamic
-profile (`~/Library/Application Support/iTerm2/DynamicProfiles/`, which
-iTerm2 loads automatically as the color preset `jade-shell — <theme>`).
-Manifests are parsed with plain `sed` (no `jq` needed). If a manifest is
-missing or incomplete, jade.sh falls back to its built-in palettes, so
-`--theme`, `--offline`, and the picker behave exactly as before.
+Use `brew-cask` instead of `cargo` and `version` for a macOS app. The font is
+`assets/fonts/Hack.tar.xz`, compiled into the binary. The `cargo jade` and
+`cargo setup` shortcuts are defined in `.cargo/config.toml`.
 
-Standard keys: `name`, `description`, `background`, `foreground`,
-`cursor`, `selection_background`, `selection_foreground`, `url`, `ansi`
-(16 hex colors, indices 0–15), and `starship`: `dir`, `ok`, `err`,
-`branch`, `git`, `duration`. See `themes/osaka-jade.json` for the
-reference example.
+jade-shell records what it installs in `~/.local/share/jade/installed`, so
+uninstalling never removes a font or a Starship you already had.
 
-## How the container is used
+## Theme manifests
 
-The image (`container/Containerfile`, `debian:bookworm-slim`) contains
-`jade.sh` + `themes/`. `./jade.sh` prefers Apple's `container` CLI (starting
-its services if needed) and falls back to Docker. Inside the container it runs
-`jade.sh --generate`, which shows the picker and renders the files; the host
-side only copies the results with `mkdir`/`cp`. A copy stays in
-`dist/current/` — plain config files you can carry to another machine.
+Each theme is one JSON file, `themes/<name>.json`, compiled into the binary.
+It's the only place a theme's colors are defined, and kitty, Starship and iTerm2
+configs are all generated from it.
 
-`--portable` is still accepted; it's now the default.
+Keys: `name`, `description`, `background`, `foreground`, `cursor`,
+`selection_background`, `selection_foreground`, `url`, `ansi` (16 hex colors,
+indices 0–15), and `starship`: `dir`, `ok`, `err`, `branch`, `git`, `duration`.
+All are required.
 
-The smoke test runs during every uncached image build. To run it on its own:
+To add a theme, create the file and add its name to `MANIFESTS` in
+`src/theme.rs`.
+
+## Development
 
 ```bash
-scripts/container.sh
+cargo test    # uses throwaway home folders; installs nothing
 ```
 
-## Sandboxes and offline use
-
-jade-shell can run in a sandbox with no network, for example under a coding
-agent. Build a zip on a machine that has network, then copy it in.
-
-### 1. Pick a zip
-
-| Sandbox | Build it with | Result |
-|---|---|---|
-| Can't start containers (any CPU) | `scripts/package.sh` | `dist/jade-shell.zip`, code only (about 25 KB) |
-| Has Docker or Apple `container`, ARM | `scripts/package.sh --image arm64` | `dist/jade-shell-arm64.zip` (about 45 MB) |
-| Has Docker or Apple `container`, Intel/AMD | `scripts/package.sh --image amd64` | `dist/jade-shell-amd64.zip` (about 45 MB) |
-
-Not sure which CPU? Run `uname -m` in the sandbox: `arm64` or `aarch64` means
-ARM, `x86_64` means Intel/AMD. The larger zips include a prebuilt image, but
-not the container runtime itself.
-
-The commands below run from the unzipped `jade-shell` folder. `--out out` puts
-the generated files in `out/` and never touches your real settings.
-
-### 2a. Without containers
-
-```bash
-bash scripts/test.sh                       # run after every change
-bash jade.sh --theme dracula --out out     # look at the result
-bash jade.sh --out out                     # or use the interactive picker
-```
-
-These always run the code in the folder, so they're all you need to test a new
-feature.
-
-### 2b. The sandbox can start containers
-
-```bash
-./jade.sh --portable --out out                    # interactive picker
-./jade.sh --portable --out out --theme dracula    # no picker
-```
-
-`--portable` tests the container path too; without it, `--out` skips the
-container. The first run loads the bundled image instead of building one. The container
-runs the code in this folder, so edits apply without a rebuild.
-
-### 2c. Use the image as the sandbox
-
-Good for coding agents. On the Docker host (for Intel/AMD, replace `arm64`
-with `amd64`):
-
-```bash
-docker load -i container/image-arm64.tar
-docker run --rm -it --network none -v "$PWD:/jade" jade-shell:arm64 bash
-
-# then, inside the container:
-bash scripts/test.sh
-bash jade.sh --theme dracula --out out
-```
-
-Edits show up in the folder on the host. The image only has bash, Python and
-basic tools, so the agent itself runs outside it or has to be added.
-
-### Troubleshooting
-
-- **`No container runtime found`**: use the code-only zip (2a).
-- **`exec format error`**: the zip is for the other CPU.
-- **Empty folder or missing files in the container**: the sandbox probably
-  shares the host's Docker, which looks up folder paths on the host. Use 2a.
-
-Coding agents should also read [AGENTS.md](AGENTS.md).
+`scripts/package.sh` builds `dist/jade-shell.zip`, which includes the crates
+jade-shell depends on. It builds and tests without network on any machine that
+has Rust. Coding agents should also read [AGENTS.md](AGENTS.md).
 
 ## Uninstall
 
-Changed your mind? `./jade.sh --uninstall` removes `jsh`, starship, the `~/.zshrc`
-hook, `starship.toml`, the kitty config, the iTerm2 dynamic profiles, and
-the copied manifests (kitty.app and the font stay).
-
-Then launch kitty:
-
 ```bash
-open -a kitty
+cargo jade --uninstall
 ```
 
-Already inside kitty? Running kitty windows are recolored when you press
-Enter. (On the very first run, restart kitty once to activate remote control.)
+This removes the config files, the `~/.zshrc` hook, and the font and Starship if
+jade-shell installed them. kitty stays. If you added the `jsh` command, also run
+`cargo uninstall jade-shell`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Hack Nerd Font has its own license, included in
+`assets/fonts/Hack.tar.xz`.

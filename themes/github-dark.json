@@ -1,0 +1,19 @@
+{
+  "name": "github-dark",
+  "description": "GitHub's dark palette",
+  "background": "#0d1117",
+  "foreground": "#e6edf3",
+  "cursor": "#58a6ff",
+  "selection_background": "#58a6ff",
+  "selection_foreground": "#0d1117",
+  "url": "#58a6ff",
+  "ansi": ["#161b22", "#ff7b72", "#7ee787", "#ffa657", "#58a6ff", "#d2a8ff", "#79c0ff", "#e6edf3", "#6e7681", "#ffa198", "#b1f7b7", "#ffc8a3", "#a5c8ff", "#d9b8ff", "#b7e2ff", "#f0f6fc"],
+  "starship": {
+    "dir": "#58a6ff",
+    "ok": "#7ee787",
+    "err": "#f85149",
+    "branch": "#d2a8ff",
+    "git": "#ff7b72",
+    "duration": "#ffa657"
+  }
+}

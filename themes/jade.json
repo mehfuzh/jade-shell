@@ -1,0 +1,19 @@
+{
+  "name": "jade",
+  "description": "Calm greens",
+  "background": "#1b1f1a",
+  "foreground": "#d6e5d0",
+  "cursor": "#a7d0a0",
+  "selection_background": "#374d33",
+  "selection_foreground": "#1b1f1a",
+  "url": "#8fbf7f",
+  "ansi": ["#222c20", "#cf6a6a", "#a7d0a0", "#d9b36c", "#7ba8c9", "#b48ead", "#8fbf7f", "#d6e5d0", "#6b7d66", "#ff8f8f", "#c2e8bc", "#f0cd8a", "#a5cee8", "#d0b3e0", "#b3e0a7", "#f2f7ef"],
+  "starship": {
+    "dir": "#7ba8c9",
+    "ok": "#a7d0a0",
+    "err": "#cf6a6a",
+    "branch": "#b48ead",
+    "git": "#cf6a6a",
+    "duration": "#d9b36c"
+  }
+}

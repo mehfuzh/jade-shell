@@ -1,0 +1,19 @@
+{
+  "name": "tokyo-night",
+  "description": "Cool neon blues",
+  "background": "#1a1b26",
+  "foreground": "#c0caf5",
+  "cursor": "#c0caf5",
+  "selection_background": "#33467c",
+  "selection_foreground": "#c0caf5",
+  "url": "#7dcfff",
+  "ansi": ["#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#89ddff", "#c0caf5", "#414868", "#ff7a93", "#b9f7c7", "#ffc8a3", "#a5c8ff", "#d9b8ff", "#b7e2ff", "#f0f6fc"],
+  "starship": {
+    "dir": "#7aa2f7",
+    "ok": "#9ece6a",
+    "err": "#f7768e",
+    "branch": "#bb9af7",
+    "git": "#f7768e",
+    "duration": "#e0af68"
+  }
+}

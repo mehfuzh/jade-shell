@@ -2,4 +2,4 @@
 .docent/
 dist/
 out/
-container/image-*.tar
+target/

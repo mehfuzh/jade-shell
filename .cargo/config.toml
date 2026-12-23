@@ -1,0 +1,5 @@
+# Shortcuts for working from a checkout. What gets installed is listed in
+# Cargo.toml under [package.metadata.jade].
+[alias]
+jade = "run --release --"             # cargo jade --theme dracula
+setup = "run --release -- --setup"    # install the font and packages only

@@ -1,7 +1,0 @@
-.git
-docs
-*.png
-*.log
-dist/
-out/
-container/image-*.tar
