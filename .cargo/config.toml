@@ -1,5 +1,4 @@
-# Shortcuts for working from a checkout. What gets installed is listed in
-# Cargo.toml under [package.metadata.jsh].
+# Shortcuts for working from a checkout.
 [alias]
 jsh = "run --release --"             # cargo jsh --theme dracula
-setup = "run --release -- --setup"    # install the font and packages only
+setup = "run --release -- --setup"    # install the font only

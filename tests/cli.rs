@@ -38,6 +38,10 @@ impl Sandbox {
     }
 
     fn jsh(&self, args: &[&str]) -> Output {
+        self.jsh_in("/bin/zsh", args)
+    }
+
+    fn jsh_in(&self, shell: &str, args: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_jsh"))
             .args(args)
             .current_dir(&self.root)
@@ -47,9 +51,9 @@ impl Sandbox {
                 format!("{}:/usr/bin:/bin", self.root.join("bin").display()),
             )
             .env("ROOT", &self.root)
+            .env("SHELL", shell)
             .env_remove("CARGO_HOME")
             .env_remove("CARGO_INSTALL_ROOT")
-            .env_remove("JSH_OFFLINE")
             .stdin(Stdio::null())
             .output()
             .unwrap()
@@ -71,28 +75,57 @@ fn read(path: impl AsRef<Path>) -> String {
     fs::read_to_string(path.as_ref()).unwrap_or_else(|e| panic!("{}: {e}", path.as_ref().display()))
 }
 
+const BLOCK: &str = "# jsh terminal theme";
+
 #[test]
-fn offline_applies_without_installing() {
-    let s = Sandbox::new("offline");
+fn themes_a_plain_terminal_without_network_and_uninstalls() {
+    let s = Sandbox::new("plain");
     for tool in ["curl", "cargo", "brew"] {
         s.stub(tool, "touch \"$ROOT/network\"");
     }
-    let log = ok(s.jsh(&["--offline"]));
+    let rc = "alias x=y\n# starship init is only mentioned here\n";
+    fs::write(s.home(".zshrc"), rc).unwrap();
+    let log = ok(s.jsh(&[]));
     assert!(log.contains("Applied (osaka-jade)"), "{log}");
-    assert!(log.contains("Starship not installed"), "{log}");
-    assert!(read(s.home(".config/kitty/current-theme.conf")).contains("#111c18"));
+    ok(s.jsh(&["--theme", "dracula", "--offline"])); // the old flag still works
+
+    assert_eq!(read(s.home(".zshrc")).matches(BLOCK).count(), 1);
+    let init = read(s.home(".config/jsh/init.zsh"));
+    assert!(init.starts_with("# dracula") && init.contains("PROMPT="));
+    assert!(read(s.home(".config/jsh/colors.sh")).contains("#282a36"));
     assert!(!s.home(".config/starship.toml").exists());
-    assert!(!s.home(".zshrc").exists());
     assert!(!s.root.join("network").exists());
-    // The bundled font needs no network. Skipped if the machine has it already.
-    if log.contains("Installing Hack Nerd Font") {
-        let font = s.home(FONT);
-        assert!(fs::metadata(&font).unwrap().len() > 1_000_000);
-        ok(s.jsh(&["--uninstall"]));
-        assert!(!font.exists());
-    } else {
-        assert!(log.contains("already installed"), "{log}");
+
+    // Skipped if the machine has the font already.
+    let installed_font = log.contains("Installing Hack Nerd Font");
+    assert!(installed_font || log.contains("already installed"), "{log}");
+    if installed_font {
+        assert!(fs::metadata(s.home(FONT)).unwrap().len() > 1_000_000);
     }
+    ok(s.jsh(&["--uninstall"]));
+    assert!(!s.home(FONT).exists());
+    assert!(!s.home(".config/jsh").exists());
+    assert_eq!(read(s.home(".zshrc")), rc);
+}
+
+#[test]
+fn bash_and_other_shells() {
+    let s = Sandbox::new("shells");
+    ok(s.jsh_in("/bin/bash", &["--theme", "jade"]));
+    let rc = if cfg!(target_os = "macos") {
+        ".bash_profile"
+    } else {
+        ".bashrc"
+    };
+    assert!(read(s.home(rc)).contains("init.bash"));
+    assert!(!s.home(".zshrc").exists());
+    ok(s.jsh(&["--uninstall"]));
+    assert_eq!(read(s.home(rc)), "");
+
+    let log = ok(s.jsh_in("/usr/bin/fish", &["--theme", "jade"]));
+    assert!(log.contains("colors.sh"), "{log}");
+    assert!(s.home(".config/jsh/colors.sh").exists());
+    assert!(!s.home(".zshrc").exists());
 }
 
 #[test]
@@ -118,7 +151,12 @@ fn out_writes_every_theme_and_leaves_home_alone() {
             assert!(json["Profiles"][0][format!("Ansi {i} Color")].is_object());
         }
     }
+    for file in ["init.zsh", "init.bash", "colors.sh"] {
+        let script = read(s.root.join("my out/.config/jsh").join(file));
+        assert!(!script.contains("@ok@") && !script.contains("@dir@"));
+    }
     ok(s.jsh(&["--uninstall", "--out", "my out"]));
+    assert!(!s.root.join("my out/.config/jsh").exists());
     assert!(!s.root.join("my out/.config/kitty").exists());
     assert_eq!(
         fs::read_dir(s.home("")).unwrap().count(),
@@ -128,60 +166,77 @@ fn out_writes_every_theme_and_leaves_home_alone() {
 }
 
 #[test]
-fn installs_starship_hooks_it_and_uninstalls() {
-    let s = Sandbox::new("install");
-    fs::write(s.home(".zshrc"), "alias x=y\n").unwrap();
-    s.stub("brew", "echo \"brew $*\" >> \"$ROOT/calls\"");
-    s.stub(
-        "cargo",
-        r#"echo "cargo $*" >> "$ROOT/calls"
-if [ "$1" = install ]; then
-  mkdir -p "$HOME/.cargo/bin"; cp "$0" "$HOME/.cargo/bin/starship"
-else rm "$HOME/.cargo/bin/starship"; fi"#,
-    );
+fn uses_starship_when_it_is_there() {
+    let s = Sandbox::new("starship");
+    let init = s.home(".config/jsh/init.zsh");
+    s.stub("starship", "exit 0");
+    // The lines earlier versions added are replaced, not duplicated.
+    fs::write(
+        s.home(".zshrc"),
+        "a=1\n\n# Starship prompt\neval \"$(starship init zsh)\"\nb=2\n",
+    )
+    .unwrap();
     ok(s.jsh(&["--theme", "jade"]));
-    ok(s.jsh(&["--theme", "dracula"])); // already installed, hook already there
-    let calls = read(s.root.join("calls"));
-    assert_eq!(
-        calls.matches("cargo install --locked --version").count(),
-        1,
-        "{calls}"
-    );
-    assert!(read(s.home(".config/starship.toml")).starts_with("# dracula"));
+    ok(s.jsh(&["--theme", "dracula"]));
     let rc = read(s.home(".zshrc"));
-    assert_eq!(rc.matches("init zsh").count(), 1, "{rc}");
-    assert!(
-        rc.contains(".cargo/bin/starship' init zsh"),
-        "not on PATH, needs full path: {rc}"
-    );
+    assert!(rc.starts_with("a=1\nb=2\n"), "{rc}");
+    assert!(!rc.contains("starship"), "{rc}");
+    assert_eq!(rc.matches(BLOCK).count(), 1, "{rc}");
+    assert!(read(&init).contains("starship' init zsh"));
+    assert!(!read(&init).contains("PROMPT="));
+    assert!(read(s.home(".config/starship.toml")).starts_with("# dracula"));
 
-    // Files from before the rename to jsh.
-    let old_profile =
-        s.home("Library/Application Support/iTerm2/DynamicProfiles/jade-shell-x.json");
-    fs::write(&old_profile, "{}").unwrap();
-    fs::create_dir_all(s.home(".local/share/jade/themes")).unwrap();
-
-    fs::write(s.home(".config/kitty/kitty.conf"), "font_size 20\n").unwrap();
-    ok(s.jsh(&["--uninstall"]));
-    assert!(read(s.root.join("calls")).contains("cargo uninstall starship"));
-    assert_eq!(read(s.home(".zshrc")), "alias x=y\n");
-    assert!(!s.home(".config/starship.toml").exists());
-    assert!(!s.home(".local/share/jsh").exists());
-    assert!(!s.home(".local/share/jade").exists());
-    assert!(!old_profile.exists());
-    assert_eq!(read(s.home(".config/kitty/kitty.conf")), "font_size 20\n");
+    // Removed later: the next run switches to the built-in prompt.
+    fs::remove_file(s.root.join("bin/starship")).unwrap();
+    ok(s.jsh(&["--theme", "dracula"]));
+    assert!(read(&init).contains("PROMPT="));
+    assert!(!read(&init).contains("starship"));
+    assert_eq!(read(s.home(".zshrc")), rc);
 }
 
 #[test]
-fn uninstall_leaves_a_starship_it_did_not_install() {
+fn leaves_the_users_own_starship_line_alone() {
     let s = Sandbox::new("foreign");
     s.stub("starship", "exit 0");
     s.stub("cargo", "touch \"$ROOT/called\"");
-    ok(s.jsh(&["--theme", "jade", "--offline"]));
-    assert!(read(s.home(".zshrc")).contains("$(starship init zsh)"));
+    let rc = "eval \"$(starship init zsh)\"\n";
+    fs::write(s.home(".zshrc"), rc).unwrap();
+    ok(s.jsh(&["--theme", "jade"]));
+    assert!(read(s.home(".zshrc")).starts_with(rc));
+    let init = read(s.home(".config/jsh/init.zsh"));
+    assert!(!init.contains("starship") && !init.contains("PROMPT="));
     ok(s.jsh(&["--uninstall"]));
+    assert_eq!(read(s.home(".zshrc")), rc);
     assert!(s.root.join("bin/starship").exists());
     assert!(!s.root.join("called").exists());
+}
+
+#[test]
+fn uninstall_undoes_earlier_versions_and_keeps_user_files() {
+    let s = Sandbox::new("uninstall");
+    s.stub("cargo", "echo \"cargo $*\" >> \"$ROOT/calls\"");
+    s.stub("kitty", "exit 0");
+    ok(s.jsh(&["--theme", "jade"]));
+    assert!(s.home(".config/kitty/current-theme.conf").exists());
+
+    // Starship installed by an earlier version, and files from before the rename.
+    fs::create_dir_all(s.home(".local/share/jsh")).unwrap();
+    let mut receipt = fs::read_to_string(s.home(".local/share/jsh/installed")).unwrap_or_default();
+    receipt.push_str("cargo\tstarship\n");
+    fs::write(s.home(".local/share/jsh/installed"), receipt).unwrap();
+    let profiles = s.home("Library/Application Support/iTerm2/DynamicProfiles");
+    fs::create_dir_all(&profiles).unwrap();
+    fs::write(profiles.join("jade-shell-x.json"), "{}").unwrap();
+    fs::create_dir_all(s.home(".local/share/jade/themes")).unwrap();
+    fs::write(s.home(".config/kitty/kitty.conf"), "font_size 20\n").unwrap();
+
+    ok(s.jsh(&["--uninstall"]));
+    assert_eq!(read(s.root.join("calls")), "cargo uninstall starship\n");
+    assert!(!s.home(".local/share/jsh").exists());
+    assert!(!s.home(".local/share/jade").exists());
+    assert!(!profiles.join("jade-shell-x.json").exists());
+    assert!(!s.home(".config/kitty/current-theme.conf").exists());
+    assert_eq!(read(s.home(".config/kitty/kitty.conf")), "font_size 20\n");
 }
 
 #[test]
@@ -192,7 +247,7 @@ fn rejects_bad_arguments() {
         &["--theme", "nope"],
         &["--out"],
         &["--theme", "dracula", "--out", "--offline"],
-        &["--setup", "--offline"],
+        &["--setup", "--theme", "jade"],
         &["--portable"],
     ] {
         assert!(!s.jsh(args).status.success(), "{args:?} was accepted");
@@ -200,6 +255,7 @@ fn rejects_bad_arguments() {
     assert_eq!(fs::read_dir(s.home("")).unwrap().count(), 0);
 }
 
+#[cfg(target_os = "macos")] // iTerm2 is macOS only
 #[test]
 fn applying_repairs_iterm2_profiles_without_a_guid() {
     let s = Sandbox::new("iterm2");
@@ -208,9 +264,9 @@ fn applying_repairs_iterm2_profiles_without_a_guid() {
     for file in ["jade-shell-dracula.json", "jsh-dracula.json", "mine.json"] {
         fs::write(dir.join(file), "{}").unwrap();
     }
-    ok(s.jsh(&["--offline", "--theme", "jade"]));
+    ok(s.jsh(&["--theme", "jade"]));
     let first = read(dir.join("jsh-jade.json"));
-    ok(s.jsh(&["--offline", "--theme", "jade"]));
+    ok(s.jsh(&["--theme", "jade"]));
 
     let mut files: Vec<String> = fs::read_dir(&dir)
         .unwrap()

@@ -23,7 +23,7 @@ pub fn welcome(theme_count: usize) {
 
   {teal}▄▄ J A D E   S H E L L ▄▄{reset}{dim}  terminal makeover system  v{version}{reset}
   {dim}┌────────────────────────────────────────────┐{reset}
-  {dim}│{reset} {teal}READY.{reset} kitty · starship · hack nerd font   {dim}│{reset}
+  {dim}│{reset} {teal}READY.{reset} any terminal · zsh + bash · offline {dim}│{reset}
   {dim}│{reset} {theme_count} hand-tuned themes · signature OSAKA JADE {dim}│{reset}
   {dim}└────────────────────────────────────────────┘{reset}
 
