@@ -14,21 +14,21 @@ pub fn welcome(theme_count: usize) {
     };
     println!(
         "
-{green}       ██╗ █████╗ ██████╗ ███████╗{reset}
-{green}       ██║██╔══██╗██╔══██╗██╔════╝{reset}
-{green}       ██║███████║██║  ██║█████╗{reset}
-{green}  ██   ██║██╔══██║██║  ██║██╔══╝{reset}
-{green}  ╚█████╔╝██║  ██║██████╔╝███████╗{reset}
-{green}   ╚════╝ ╚═╝  ╚═╝╚═════╝ ╚══════╝{reset}
+{green}       ██╗███████╗██╗  ██╗{reset}
+{green}       ██║██╔════╝██║  ██║{reset}
+{green}       ██║███████╗███████║{reset}
+{green}  ██   ██║╚════██║██╔══██║{reset}
+{green}  ╚█████╔╝███████║██║  ██║{reset}
+{green}   ╚════╝ ╚══════╝╚═╝  ╚═╝{reset}
 
-  {teal}▄▄ S H E L L ▄▄{reset}{dim}  terminal makeover system  v{version}{reset}
+  {teal}▄▄ J A D E   S H E L L ▄▄{reset}{dim}  terminal makeover system  v{version}{reset}
   {dim}┌────────────────────────────────────────────┐{reset}
   {dim}│{reset} {teal}READY.{reset} kitty · starship · hack nerd font   {dim}│{reset}
   {dim}│{reset} {theme_count} hand-tuned themes · signature OSAKA JADE {dim}│{reset}
   {dim}└────────────────────────────────────────────┘{reset}
 
   {teal}▸ ROADMAP{reset}  Nord theme · Catppuccin palette fixes
-  {dim}  tracker:  github.com/mehfuzh/jade-shell/issues{reset}
+  {dim}  tracker:  github.com/mehfuzh/jsh/issues{reset}
 ",
         version = env!("CARGO_PKG_VERSION"),
     );
