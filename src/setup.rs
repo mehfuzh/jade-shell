@@ -1,5 +1,5 @@
-//! Installs the font and packages listed in Cargo.toml under
-//! `[package.metadata.jsh]`, and removes them again on uninstall.
+//! Installs the bundled font described in Cargo.toml under
+//! `[package.metadata.jsh]`, and removes what jsh installed on uninstall.
 
 use crate::Result;
 use serde::Deserialize;
@@ -27,7 +27,6 @@ struct Metadata {
 #[serde(deny_unknown_fields)]
 struct Config {
     font: Font,
-    packages: Vec<Tool>,
 }
 
 #[derive(Deserialize)]
@@ -36,17 +35,6 @@ struct Font {
     name: String,
     file_prefix: String,
     version: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "kebab-case", deny_unknown_fields)]
-struct Tool {
-    command: String,
-    cargo: Option<String>,
-    version: Option<String>,
-    brew_cask: Option<String>,
-    macos_app: Option<PathBuf>,
-    homepage: Option<String>,
 }
 
 /// The font release archive, so installing it needs no network.
@@ -77,7 +65,7 @@ fn is_executable(path: &Path) -> bool {
 }
 
 /// Find a command on PATH only.
-pub fn on_path(name: &str) -> Option<PathBuf> {
+fn on_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|d| d.join(name))
@@ -208,53 +196,13 @@ fn install_font(font: &Font, home: &Path) -> Result<()> {
     Ok(())
 }
 
-fn install_tool(tool: &Tool, home: &Path) -> Result<()> {
-    let name = &tool.command;
-    if find_command(name, home).is_some() || tool.macos_app.as_deref().is_some_and(is_executable) {
-        println!("--> {name} is already installed");
-        return Ok(());
-    }
-    if let (Some(krate), Some(version)) = (&tool.cargo, &tool.version) {
-        println!("--> Installing {name} {version} with cargo (compiles it, takes a few minutes)");
-        // Run from home so this repo's own cargo config doesn't apply.
-        run(Command::new("cargo")
-            .args(["install", "--locked", "--version", version, krate])
-            .current_dir(home))?;
-        return record(home, "cargo", krate);
-    }
-    if let Some(cask) = &tool.brew_cask
-        && cfg!(target_os = "macos")
-        && on_path("brew").is_some()
-    {
-        println!("--> Installing {name} with Homebrew");
-        run(Command::new("brew").args(["install", "--cask", cask]))?;
-        return record(home, "brew-cask", cask);
-    }
-    let hint = tool
-        .homepage
-        .as_deref()
-        .map(|h| format!(": {h}"))
-        .unwrap_or_default();
-    Err(format!("install {name} yourself{hint}").into())
-}
-
-/// Install whatever is missing: the bundled font, and unless `offline`, the
-/// packages. A failure doesn't stop the rest; returns false if one failed.
-pub fn install(home: &Path, offline: bool) -> bool {
-    let config = config();
-    println!("==> Checking the font and packages");
-    let mut ok = true;
-    let mut check = |name: &str, result: Result<()>| {
-        if let Err(e) = result {
-            eprintln!("    {name} not installed — {e}");
-            ok = false;
-        }
-    };
-    check(&config.font.name, install_font(&config.font, home));
-    for tool in config.packages.iter().filter(|_| !offline) {
-        check(&tool.command, install_tool(tool, home));
-    }
-    ok
+/// Install the bundled font if it's missing. Returns false if that failed.
+pub fn install(home: &Path) -> bool {
+    let font = config().font;
+    println!("==> Checking the font");
+    install_font(&font, home)
+        .inspect_err(|e| eprintln!("    {} not installed — {e}", font.name))
+        .is_ok()
 }
 
 // ---------- Uninstall ----------
@@ -277,6 +225,7 @@ pub fn uninstall(home: &Path) -> Result<bool> {
                     _ => Ok(()),
                 }
             }
+            // Earlier versions also installed Starship and kitty.
             "cargo" => {
                 println!("--> Removing {value}");
                 run(Command::new("cargo")
@@ -314,23 +263,8 @@ pub fn uninstall(home: &Path) -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
-    fn cargo_toml_lists_usable_packages() {
-        let c = config();
-        for t in &c.packages {
-            assert_eq!(
-                t.cargo.is_some(),
-                t.version.is_some(),
-                "{}: cargo needs a version",
-                t.command
-            );
-            assert!(
-                t.cargo.is_some() || t.brew_cask.is_some(),
-                "{}: no installer",
-                t.command
-            );
-        }
+    fn cargo_toml_describes_the_font() {
+        assert_eq!(super::config().font.file_prefix, "HackNerdFont");
     }
 }
