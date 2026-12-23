@@ -83,6 +83,25 @@ fn write(path: &Path, content: &str) -> Result<()> {
     result.map_err(|e| format!("{}: {e}", path.display()).into())
 }
 
+/// Fix profiles from versions that left out the Guid, which iTerm2 can't load:
+/// rewrite the ones for current themes, and delete those with the old name.
+fn repair_iterm_profiles(themes: &[Theme], home: &Path) -> Result<()> {
+    let dir = home.join(ITERM_DIR);
+    for theme in themes {
+        let path = dir.join(format!("jsh-{}.json", theme.name));
+        if path.exists() {
+            write(&path, &render::iterm2_profile(theme))?;
+        }
+    }
+    for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(OLD_ITERM_PREFIX) && name.ends_with(".json") {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 fn write_config(theme: &Theme, home: &Path, with_starship: bool) -> Result<()> {
     println!("==> Writing kitty config ({})", theme.name);
     write(
@@ -322,6 +341,7 @@ fn run() -> Result<ExitCode> {
     }
 
     setup::install(&home, args.offline);
+    repair_iterm_profiles(&themes, &home)?;
     let starship = setup::find_command("starship", &home);
     write_config(theme, &home, starship.is_some())?;
     if let Some(starship) = &starship {

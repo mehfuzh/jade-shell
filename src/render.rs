@@ -119,7 +119,9 @@ disabled = true
     )
 }
 
-/// An iTerm2 "dynamic profile"; color components are 0-1 floats.
+/// An iTerm2 "dynamic profile"; color components are 0-1 floats. iTerm2 skips
+/// profiles without a Guid. It must stay the same for a theme, or each run
+/// would add another profile.
 pub fn iterm2_profile(t: &Theme) -> String {
     let mut colors = vec![
         ("Cursor Color".to_owned(), &t.cursor),
@@ -147,7 +149,7 @@ pub fn iterm2_profile(t: &Theme) -> String {
         })
         .collect();
     format!(
-        "{{\n  \"Profiles\" : [ {{\n    \"Name\" : \"jsh — {}\",\n{}\n  }} ]\n}}\n",
+        "{{\n  \"Profiles\" : [ {{\n    \"Name\" : \"jsh — {0}\",\n    \"Guid\" : \"jsh-{0}\",\n{1}\n  }} ]\n}}\n",
         t.name,
         lines.join(",\n")
     )
