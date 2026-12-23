@@ -112,6 +112,8 @@ fn out_writes_every_theme_and_leaves_home_alone() {
             "my out/Library/Application Support/iTerm2/DynamicProfiles/jsh-{name}.json"
         ));
         let json: serde_json::Value = serde_json::from_str(&read(profile)).unwrap();
+        // Without a Guid, iTerm2 ignores the profile.
+        assert_eq!(json["Profiles"][0]["Guid"], format!("jsh-{name}"));
         for i in 0..16 {
             assert!(json["Profiles"][0][format!("Ansi {i} Color")].is_object());
         }
@@ -196,4 +198,31 @@ fn rejects_bad_arguments() {
         assert!(!s.jsh(args).status.success(), "{args:?} was accepted");
     }
     assert_eq!(fs::read_dir(s.home("")).unwrap().count(), 0);
+}
+
+#[test]
+fn applying_repairs_iterm2_profiles_without_a_guid() {
+    let s = Sandbox::new("iterm2");
+    let dir = s.home("Library/Application Support/iTerm2/DynamicProfiles");
+    fs::create_dir_all(&dir).unwrap();
+    for file in ["jade-shell-dracula.json", "jsh-dracula.json", "mine.json"] {
+        fs::write(dir.join(file), "{}").unwrap();
+    }
+    ok(s.jsh(&["--offline", "--theme", "jade"]));
+    let first = read(dir.join("jsh-jade.json"));
+    ok(s.jsh(&["--offline", "--theme", "jade"]));
+
+    let mut files: Vec<String> = fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    files.sort();
+    assert_eq!(files, ["jsh-dracula.json", "jsh-jade.json", "mine.json"]);
+    assert!(read(dir.join("jsh-dracula.json")).contains(r#""Guid" : "jsh-dracula""#));
+    assert_eq!(
+        read(dir.join("jsh-jade.json")),
+        first,
+        "changed on the second run"
+    );
+    assert_eq!(read(dir.join("mine.json")), "{}");
 }
